@@ -14,11 +14,12 @@ import { concatBytes, fromHex, toHex } from '../src/util/bytes.js';
 import { CONTROLLER, macData, nwkHeader, pairRequest, encryptNwk } from './helpers.js';
 
 const dir = fileURLToPath(new URL('./firmware/', import.meta.url));
-let built = true;
-try {
+// Skip only if the tools are missing; a compile error must fail the tests.
+const haveTools = spawnSync('sh', ['-c', 'command -v gcc && echo "#include <openssl/evp.h>" | gcc -E -x c - >/dev/null']).status === 0;
+let built = false;
+if (haveTools) {
 	execFileSync('sh', [dir + 'build.sh'], { stdio: 'pipe' });
-} catch {
-	built = false;
+	built = true;
 }
 
 function run(lines) {
@@ -48,7 +49,7 @@ function txFrames(out) {
 	return out.filter((l) => l.startsWith('# tx ')).map((l) => fromHex(l.split(' ')[2]));
 }
 
-test('firmware target mode pairs, derives the key and answers secured', { skip: !built && 'harness not built' }, async () => {
+test('firmware target mode pairs, derives the key and answers secured', { skip: !built && 'gcc or OpenSSL headers missing' }, async () => {
 	const status = run(['on 15', 'status']).find((l) => l.startsWith('# target on='));
 	const ieeeText = /ieee=([0-9a-f:]+)/.exec(status)[1];
 	const pan = Number(/pan=(0x[0-9a-f]+)/.exec(status)[1]);
@@ -110,7 +111,7 @@ test('firmware target mode pairs, derives the key and answers secured', { skip: 
 	assert.ok(out.some((l) => l.startsWith('# target mic error')));
 });
 
-test('response overrides replace the mirrored values', { skip: !built && 'harness not built' }, async () => {
+test('response overrides replace the mirrored values', { skip: !built && 'gcc or OpenSSL headers missing' }, async () => {
 	const out = run(['on 15', 'pair 60', 'ovr', `rx ${toHex(discoveryRequest())}`, 'status']);
 	const rsp = await decodeFrame({ psdu: txFrames(out)[0] }, new SecurityContext());
 	assert.equal(rsp.command.fields.vendor, 'Samsung');
@@ -118,4 +119,26 @@ test('response overrides replace the mirrored values', { skip: !built && 'harnes
 	assert.equal(rsp.command.fields.userString, 'SMT-G7400');
 	assert.equal(rsp.command.fields.node.channelNormalization, true);
 	assert.ok(out.some((l) => l.startsWith('# target response vendor=0x0003:SAMSUNG caps=0x0f devtype=auto profiles=auto user=534d542d4737343030')), out.join('\n'));
+});
+
+test('sweep moves to the next variant after a discovery round and stops at a pair request', { skip: !built && 'gcc or OpenSSL headers missing' }, async () => {
+	const status = run(['on 15', 'status']).find((l) => l.startsWith('# target on='));
+	const target = parseEui64(/ieee=([0-9a-f:]+)/.exec(status)[1]);
+	const pan = Number(/pan=(0x[0-9a-f]+)/.exec(status)[1]);
+	const disc = `rx ${toHex(discoveryRequest())}`;
+	const out = run(['on 15', 'sweep 0',
+		'time 2000', disc, 'time 3000', disc, 'time 3500',	// round 1, still running
+		'time 7000',	// 3.5 s silence: round ends, step 1
+		'time 8000', disc,	// round 2 answered with variant 1
+		`rx ${toHex(macData(CONTROLLER, target, pairRequest(0), { pan }))}`]);
+	const steps = out.filter((l) => l.startsWith('# target sweep step='));
+	assert.deepEqual(steps.map((l) => /name=(\S+)/.exec(l)[1]), ['caps-0f', 'zrc10-only']);
+	assert.ok(out.includes('# target round end requests=2'), out.join('\n'));
+	const tx = txFrames(out);
+	const first = await decodeFrame({ psdu: tx[0] }, new SecurityContext());
+	const third = await decodeFrame({ psdu: tx[2] }, new SecurityContext());
+	assert.equal(first.command.fields.node.channelNormalization, true);
+	assert.deepEqual(third.command.fields.profiles, ['ZRC 1.0']);
+	assert.ok(out.includes('# target sweep hit step=1 name=zrc10-only'), out.join('\n'));
+	assert.ok(out.some((l) => l.startsWith('# target paired')));
 });

@@ -19,7 +19,7 @@
 #include "target.h"
 #include "usb_serial.h"
 
-#define VERSION		"1.2.0"
+#define VERSION		"1.3.0"
 #define DEFAULT_DWELL_MS	300
 #define DEFAULT_TARGET_CHANNEL	15
 #define DEFAULT_PAIR_SECONDS	60
@@ -260,6 +260,23 @@ static void handle_target(const char *sub, char *rest)
 		}
 		target_open_pairing((uint32_t)value);
 		reply("# ok target pair %lu", value);
+	} else if (!strcmp(sub, "sweep")) {
+		if (arg && !strcmp(arg, "off")) {
+			target_sweep_stop();
+			reply("# ok target sweep off");
+			return;
+		}
+		value = 0;
+		if (arg && !parse_uint(arg, &value)) {
+			reply("# error target sweep [start] | off");
+			return;
+		}
+		err = target_sweep((uint8_t)MIN(value, 255));
+		if (err) {
+			reply("# error target sweep: %d", err);
+			return;
+		}
+		reply("# ok target sweep %lu", value);
 	} else if (!strcmp(sub, "forget")) {
 		target_forget();
 		reply("# ok target forget");
@@ -321,7 +338,7 @@ static void handle_command(char *line)
 		enter_bootloader();
 	} else if (!strcmp(cmd, "help")) {
 		reply("# commands: channel <11-26>, scan [dwell_ms], start, stop, status, version, bootloader, "
-			"target on [channel] | off | pair [seconds] | forget | status | "
+			"target on [channel] | off | pair [seconds] | sweep [start] | sweep off | forget | status | "
 			"vendor <id> [string] | user <text> | userhex <hex> | caps <hex> | devtype <hex> | "
 			"profiles <hex> (each also: auto)");
 	} else {
@@ -349,6 +366,7 @@ int main(void)
 	for (;;) {
 		bool open = usb_serial_open();
 
+		target_poll();
 		if (usb_serial_touch_1200())
 			enter_bootloader();
 

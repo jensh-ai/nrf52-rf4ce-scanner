@@ -58,8 +58,46 @@
 #define DEVICE_SET_TOP_BOX	0x09
 #define DEVICE_ALL		0xff
 #define PROFILE_ZRC10		0x01
+#define PROFILE_ZID		0x02
+
+/* A discovery round has ended when the controller is silent this long. */
+#define ROUND_GAP_MS		3000
+#define SWEEP_FOREVER_MS	(INT64_MAX / 2)
+
+#define VENDOR_SAMSUNG		0x0003
+
+/*
+ * Discovery response user string in the GDP 2.0 layout: 8 characters + NUL,
+ * 2 reserved bytes, tertiary/secondary/primary class descriptor (class 1 =
+ * button press indication), discovery LQI threshold.
+ */
+#define GDP_USER(str)	{ str[0], str[1], str[2], str[3], str[4], str[5], str[6], str[7], \
+			  0x00, 0x00, 0x00, 0x01, 0x01, 0x01, 0x00 }
 #define ZRC10_CMD_DISC_REQ	0x04
 #define ZRC10_CMD_DISC_RSP	0x05
+
+/* Response variants that "target sweep" tries one discovery round each. */
+static const struct {
+	const char *name;
+	struct target_overrides o;
+} variants[] = {
+	{ "caps-0f", { .has_caps = true, .caps = 0x0f } },
+	{ "zrc10-only", { .num_prof = 1, .profiles = { PROFILE_ZRC10 } } },
+	{ "zid-only", { .num_prof = 1, .profiles = { PROFILE_ZID } } },
+	{ "zrc10-first", { .num_prof = 2, .profiles = { PROFILE_ZRC10, PROFILE_ZID } } },
+	{ "caps-0f-zrc10-only", { .has_caps = true, .caps = 0x0f, .num_prof = 1,
+		.profiles = { PROFILE_ZRC10 } } },
+	{ "samsung-caps-0f", { .has_vendor = true, .vendor_id = VENDOR_SAMSUNG,
+		.vendor_str = "SAMSUNG", .has_caps = true, .caps = 0x0f } },
+	{ "user-model", { .has_user = true, .user = "SMT-G7400" } },
+	{ "user-gdp-class", { .has_user = true, .user = GDP_USER("HORIZON ") } },
+	{ "samsung-user-gdp-class", { .has_vendor = true, .vendor_id = VENDOR_SAMSUNG,
+		.vendor_str = "SAMSUNG", .has_user = true, .user = GDP_USER("HORIZON ") } },
+	{ "devtype-tv", { .has_dev_type = true, .dev_type = 0x02 } },
+	{ "no-security", { .has_caps = true, .caps = 0x03 } },
+};
+
+#define NUM_VARIANTS	ARRAY_SIZE(variants)
 
 struct node_info {
 	uint8_t node_caps;
@@ -98,6 +136,11 @@ static struct {
 	struct node_info info;	/* what we announce */
 	struct target_overrides ovr;	/* fixed values instead of mirroring */
 	struct pair pairs[MAX_PAIRS];
+	/* discovery rounds and sweep */
+	int64_t last_discovery;		/* uptime in ms */
+	uint32_t round_requests;	/* discovery requests in the current round */
+	bool sweep;
+	uint8_t sweep_step;
 } t;
 
 /* ---- helpers ------------------------------------------------------------ */
@@ -316,7 +359,11 @@ static void handle_discovery(const struct mac_frame *f, const uint8_t *body, siz
 	int used;
 	int err;
 
-	if (!pairing_open() || f->src.mode != MAC_ADDR_LONG)
+	if (f->src.mode != MAC_ADDR_LONG)
+		return;
+	t.last_discovery = k_uptime_get();
+	t.round_requests++;
+	if (!pairing_open())
 		return;
 	used = parse_node_info(body + 1, len - 1, &req);
 	if (used < 0 || (size_t)used + 2 > len)
@@ -402,6 +449,11 @@ static void handle_pair_request(const struct mac_frame *f, const uint8_t *body, 
 		return;
 	if (!t.info.num_prof)
 		mirror_info(&req, DEVICE_ALL);
+	if (t.sweep) {
+		usb_serial_printf("# target sweep hit step=%u name=%s", t.sweep_step,
+			variants[t.sweep_step].name);
+		t.sweep = false;
+	}
 
 	p = alloc_pair(f->src.ieee);
 	p->pan = f->src.pan;
@@ -561,6 +613,7 @@ int target_on(uint8_t channel)
 
 void target_off(void)
 {
+	t.sweep = false;
 	radio_set_identity(t.pan, t.short_addr, t.ieee, false);
 	t.on = false;
 	t.pair_until = 0;
@@ -574,6 +627,53 @@ bool target_is_on(void)
 void target_open_pairing(uint32_t seconds)
 {
 	t.pair_until = k_uptime_get() + (int64_t)seconds * 1000;
+}
+
+/* ---- sweep -------------------------------------------------------------- */
+
+static void sweep_apply(void)
+{
+	t.ovr = variants[t.sweep_step].o;
+	t.info.num_prof = 0;	/* re-mirror on the next request */
+	t.pair_until = k_uptime_get() + SWEEP_FOREVER_MS;
+	usb_serial_printf("# target sweep step=%u of=%u name=%s", t.sweep_step,
+		(unsigned int)NUM_VARIANTS, variants[t.sweep_step].name);
+}
+
+int target_sweep(uint8_t start)
+{
+	if (!t.on)
+		return -EAGAIN;
+	if (start >= NUM_VARIANTS)
+		return -EINVAL;
+	t.sweep = true;
+	t.sweep_step = start;
+	sweep_apply();
+	return 0;
+}
+
+void target_sweep_stop(void)
+{
+	t.sweep = false;
+	t.pair_until = 0;
+}
+
+void target_poll(void)
+{
+	if (!t.on || !t.round_requests || k_uptime_get() - t.last_discovery < ROUND_GAP_MS)
+		return;
+
+	usb_serial_printf("# target round end requests=%u", t.round_requests);
+	t.round_requests = 0;
+	if (!t.sweep)
+		return;
+	if ((size_t)t.sweep_step + 1 >= NUM_VARIANTS) {
+		usb_serial_printf("# target sweep done");
+		target_sweep_stop();
+		return;
+	}
+	t.sweep_step++;
+	sweep_apply();
 }
 
 void target_set_overrides(const struct target_overrides *o)
@@ -603,7 +703,7 @@ void target_report(void)
 	ieee_text(t.ieee, ieee);
 	usb_serial_printf("# target on=%u channel=%u pan=0x%04x short=0x%04x ieee=%s pairing=%u",
 		t.on, t.channel, t.pan, t.short_addr, ieee,
-		(unsigned int)(pairing_open() ? (left + 999) / 1000 : 0));
+		(unsigned int)(pairing_open() ? MIN((left + 999) / 1000, 99999) : 0));
 	char vendor[16] = "auto";
 	char caps[8] = "auto";
 	char dev[8] = "auto";
@@ -624,6 +724,9 @@ void target_report(void)
 		hex_text(o->user, TARGET_USER_LEN, user);
 	usb_serial_printf("# target response vendor=%s caps=%s devtype=%s profiles=%s user=%s",
 		vendor, caps, dev, prof, o->has_user ? user : "-");
+	if (t.sweep)
+		usb_serial_printf("# target sweep step=%u of=%u name=%s", t.sweep_step,
+			(unsigned int)NUM_VARIANTS, variants[t.sweep_step].name);
 	for (int i = 0; i < MAX_PAIRS; i++) {
 		if (t.pairs[i].used)
 			report_pair(&t.pairs[i]);

@@ -49,6 +49,10 @@ with the remote's ping and from then on acknowledges its frames. The key
 goes into the app automatically, so the key presses show up decrypted.
 Details and what is verified: `docs/protocols/rf4ce.md`.
 
+If the remote does not pair, **Sweep variants** tries a list of different
+responses, one per press of the pairing key: hold the key, wait until the
+remote stops searching (about 30 s), hold it again.
+
 Outside box mode the firmware never transmits.
 
 ## Hardware

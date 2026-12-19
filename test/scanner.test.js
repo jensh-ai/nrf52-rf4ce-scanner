@@ -60,3 +60,14 @@ test('target mode lines', () => {
 	assert.equal(state.target.event, 'state');
 	assert.equal(state.target.fields.pairing, '42');
 });
+
+test('sweep lines', () => {
+	const step = parseLine('# target sweep step=2 of=11 name=zid-only');
+	assert.equal(step.target.event, 'sweep');
+	assert.deepEqual(step.target.flags, []);
+	assert.equal(step.target.fields.name, 'zid-only');
+	const hit = parseLine('# target sweep hit step=1 name=zrc10-only');
+	assert.deepEqual(hit.target.flags, ['hit']);
+	assert.deepEqual(parseLine('# target sweep done').target.flags, ['done']);
+	assert.equal(parseLine('# target round end requests=30').target.fields.requests, '30');
+});

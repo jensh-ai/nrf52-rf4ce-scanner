@@ -14,4 +14,5 @@ target_sources(app PRIVATE
 	src/ccm.c
 	src/mac.c
 	src/target.c
+	src/hfxo.c
 )

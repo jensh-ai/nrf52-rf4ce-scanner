@@ -23,6 +23,9 @@ and a browser frontend served by GitHub Pages.
 - The firmware transmits only in box mode (`target on`); otherwise promiscuous
   mode with auto-ACK off. `test/firmware/` builds `target.c`, `ccm.c` and
   `mac.c` for the host against stubs; keep them free of other Zephyr APIs
+- `firmware/src/hfxo.c` stops the crystal oscillator the UF2 bootloader
+  leaves running; without it the radio gets no clock after flashing until a
+  reset. Keep it
 - Line protocol changes need firmware, `src/scanner.js`,
   `test/browser/fake-serial.js` and `docs/protocol.md` updated together
 - Protocol knowledge goes into `docs/protocols/` together with the code.

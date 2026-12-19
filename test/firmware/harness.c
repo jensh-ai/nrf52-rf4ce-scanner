@@ -5,6 +5,8 @@
  *   pair <seconds>   open pairing
  *   status           target report
  *   ovr              fixed response overrides (Samsung, user string, caps 0x0f)
+ *   time <ms>        set the uptime, then run target_poll()
+ *   sweep <start>    target_sweep()
  * Everything the firmware prints (and every transmitted frame as "# tx")
  * goes to stdout.
  */
@@ -17,8 +19,9 @@
 #include "usb_serial.h"
 
 static uint32_t rand_state = 12345;
+static int64_t uptime = 1000;
 
-int64_t k_uptime_get(void) { return 1000; }
+int64_t k_uptime_get(void) { return uptime; }
 
 void sys_rand_get(void *dst, size_t len)
 {
@@ -67,6 +70,12 @@ int main(void)
 				.has_caps = true, .caps = 0x0f,
 			};
 			target_set_overrides(&o);
+		} else if (!strncmp(line, "time ", 5)) {
+			uptime = atoll(line + 5);
+			target_poll();
+		} else if (!strncmp(line, "sweep ", 6)) {
+			if (target_sweep(atoi(line + 6)))
+				printf("sweep failed\n");
 		} else if (!strcmp(line, "status")) {
 			target_report();
 		}

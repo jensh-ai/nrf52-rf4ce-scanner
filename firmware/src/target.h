@@ -43,6 +43,15 @@ void target_forget(void);
 void target_set_overrides(const struct target_overrides *o);
 void target_get_overrides(struct target_overrides *o);
 void target_report(void);
+/*
+ * Try the built-in response variants one discovery round each, starting at
+ * start; pairing stays open. A round ends after ROUND_GAP_MS without
+ * discovery requests. Stops at the first pair request.
+ */
+int target_sweep(uint8_t start);
+void target_sweep_stop(void);
+/* Call regularly (main loop): detects the end of discovery rounds. */
+void target_poll(void);
 /* Called for every received frame. May transmit (blocks while it does). */
 void target_handle(const struct rx_frame *frame);
 

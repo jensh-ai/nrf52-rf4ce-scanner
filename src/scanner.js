@@ -42,11 +42,13 @@ export function parseLine(line) {
 		} else if (text.startsWith('target ')) {
 			// "target <event> key=value ..." or "target on=1 channel=15 ..."
 			const words = text.slice(7).split(' ');
-			reply.target = { event: words[0].includes('=') ? 'state' : words[0], fields: {} };
+			reply.target = { event: words[0].includes('=') ? 'state' : words[0], fields: {}, flags: [] };
 			for (const w of words) {
 				const i = w.indexOf('=');
 				if (i > 0) {
 					reply.target.fields[w.slice(0, i)] = w.slice(i + 1);
+				} else if (w !== words[0]) {
+					reply.target.flags.push(w);
 				}
 			}
 		}

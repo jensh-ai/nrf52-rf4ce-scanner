@@ -17,6 +17,7 @@
 	}
 
 	function command(cmd) {
+		(window.__commands ??= []).push(cmd.trim());
 		const [name, arg] = cmd.trim().split(/\s+/);
 		if (name === 'version') {
 			emit('# version rf4ce-scanner 1.0.0 (fake)');
@@ -32,10 +33,14 @@
 			// The demo script carries the firmware's own answers.
 			if (arg === 'pair') {
 				play('target');
+			} else if (arg === 'sweep') {
+				emit('# ok target sweep 0');
+				emit('# target sweep step=0 of=11 name=caps-0f');
 			} else if (['vendor', 'user', 'userhex', 'caps', 'devtype', 'profiles'].includes(arg)) {
 				emit(`# ok target ${arg}`);
 			} else if (arg === 'status') {
-				emit('# target on=0 channel=15 pan=0x1a2b short=0x0000 ieee=f4:ce:36:c3:11:22:33:44 pairing=0');
+				// window.__fakeTargetOn simulates a scanner left in box mode.
+				emit(`# target on=${window.__fakeTargetOn ? 1 : 0} channel=20 pan=0x1a2b short=0x0000 ieee=f4:ce:36:c3:11:22:33:44 pairing=0`);
 			}
 		} else if (name === 'status') {
 			emit(`# status channel=${channel} scan=${scan} running=1 received=0 dropped=0 overflow=0`);

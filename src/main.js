@@ -20,6 +20,8 @@ const state = {
 	scanner: null,
 	frames: [],
 	targetChannel: null,
+	targetOn: false,
+	targetStateSeen: null,	// resolves the first target state after connecting
 	decodeQueue: Promise.resolve(),
 	lastKey: null,
 };
@@ -97,8 +99,17 @@ async function attach(stream, label) {
 	setConnected(label);
 	log(`connected via ${stream.name}`);
 	await send('version');
-	await applyRadioSettings();
+	// Box mode survives a reconnect: only (re)start the scan if it is off.
+	const seen = new Promise((resolve) => {
+		state.targetStateSeen = resolve;
+		setTimeout(() => resolve(false), 1500);
+	});
 	await send('target status');
+	if (!(await seen)) {
+		await applyRadioSettings();
+	} else {
+		await send('status');
+	}
 }
 
 async function detach() {
@@ -204,10 +215,16 @@ function fillTargetChannels() {
 }
 
 function setTargetUi(on) {
+	state.targetOn = on;
 	$('btn-target-on').hidden = on;
 	$('btn-target-pair').hidden = !on;
+	$('btn-target-sweep').hidden = !on;
 	$('btn-target-off').hidden = !on;
 	$('target-channel').disabled = on;
+	// In box mode the radio stays on the box channel.
+	$('channel').disabled = on;
+	$('dwell').disabled = on;
+	$('lock').disabled = on;
 }
 
 async function startTarget() {
@@ -231,6 +248,8 @@ function onTarget(t) {
 	const f = t.fields;
 	if (t.event === 'state') {
 		setTargetUi(f.on === '1');
+		state.targetStateSeen?.(f.on === '1');
+		state.targetStateSeen = null;
 		if (f.on === '1') {
 			state.targetChannel = Number(f.channel);
 			$('target-channel').value = f.channel;
@@ -252,6 +271,18 @@ function onTarget(t) {
 			}
 		}
 	}
+	if (t.event === 'sweep') {
+		if (t.flags.includes('hit')) {
+			$('target-status').textContent = `Sweep: the remote sent a pair request with variant ${f.step} (${f.name})!`;
+		} else if (t.flags.includes('done')) {
+			$('target-status').textContent = 'Sweep: all variants tried, no pair request.';
+		} else {
+			$('target-status').textContent = `Sweep variant ${Number(f.step) + 1} of ${f.of} (${f.name}): hold the remote's pairing key now, until it stops searching (about 30 s).`;
+		}
+	}
+	if (t.event === 'round') {
+		log(`discovery round ended after ${f.requests} requests`);
+	}
 	if (t.event === 'mic') {
 		$('target-status').textContent = 'A secured frame did not authenticate; pair again.';
 	}
@@ -269,7 +300,7 @@ function onFrame(frame) {
 }
 
 function lockChannel(record) {
-	if (!$('lock').checked || $('channel').value !== 'scan' || record.channel === null) {
+	if (state.targetOn || !$('lock').checked || $('channel').value !== 'scan' || record.channel === null) {
 		return;
 	}
 	$('channel').value = String(record.channel);
@@ -497,6 +528,7 @@ function init() {
 		$('target-status').textContent = 'Pairing open for 60 s: hold the remote\'s pairing key now.';
 	});
 	$('btn-target-off').addEventListener('click', stopTarget);
+	$('btn-target-sweep').addEventListener('click', () => send('target sweep'));
 	$('cmd-form').addEventListener('submit', async (e) => {
 		e.preventDefault();
 		const cmd = $('cmd').value.trim();

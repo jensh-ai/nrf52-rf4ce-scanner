@@ -168,3 +168,28 @@ side) starts discovery. Observed on channel 15:
 
 The response content can be changed at run time (`target vendor`, `user`,
 `userhex`, `caps`, `devtype`, `profiles`) to find what the remote expects.
+
+### Sweep over response variants
+
+Each press of the remote's pairing key gives one discovery round of about
+30 s. `target sweep` changes the response after every round, so the remote
+only needs to be pressed again and again. A round counts as over when the
+controller has sent no discovery request for 3 s. Built-in variants, in this
+order (everything not listed mirrors the controller):
+
+| Step | Name | Response |
+|---|---|---|
+| 0 | `caps-0f` | Node capabilities 0x0f: target, mains, security, channel normalization |
+| 1 | `zrc10-only` | Profiles: ZRC 1.0 |
+| 2 | `zid-only` | Profiles: ZID |
+| 3 | `zrc10-first` | Profiles: ZRC 1.0, ZID (reversed order) |
+| 4 | `caps-0f-zrc10-only` | Steps 0 and 1 combined |
+| 5 | `samsung-caps-0f` | Vendor 0x0003 "SAMSUNG", capabilities 0x0f |
+| 6 | `user-model` | User string `SMT-G7400` |
+| 7 | `user-gdp-class` | User string in the GDP 2.0 discovery response layout: `HORIZON `, NUL, 2 reserved bytes, class descriptors 0x01 (button press indication) ×3, LQI threshold 0 |
+| 8 | `samsung-user-gdp-class` | Steps 5 (vendor only) and 7 combined |
+| 9 | `devtype-tv` | Device type television (0x02) |
+| 10 | `no-security` | Capabilities 0x03: no security |
+
+Already tried by hand without success: mirrored vendor (UEIC), Samsung
+vendor alone.

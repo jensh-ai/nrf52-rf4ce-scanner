@@ -48,6 +48,10 @@ Lines starting with `# `:
 | `# target data short=0x<addr> type=<nwk type> profile=0x<id> counter=<n> payload=<hex>` | Decrypted payload of a secured frame from a paired controller. Repetitions (same or older frame counter) are dropped |
 | `# target mic error short=0x<addr> counter=<n>` | A secured frame did not authenticate with the pairing key |
 | `# target response vendor=<auto or 0x<id>:<string>> caps=<auto or 0x..> devtype=<auto or 0x..> profiles=<auto or hex> user=<- or hex>` | With `target status` and after each override command: what discovery and pair responses announce |
+| `# target round end requests=<n>` | The controller sent no discovery request for 3 s after `n` of them: one discovery round (one press of its pairing key) is over |
+| `# target sweep step=<i> of=<n> name=<variant>` | Sweep: variant `i` (0-based) of `n` is active, pairing is open; also listed by `target status` |
+| `# target sweep hit step=<i> name=<variant>` | Sweep: a pair request arrived while variant `i` was active; the sweep stops and pairing continues |
+| `# target sweep done` | Sweep: all variants tried without a pair request; pairing is closed |
 | `# target unpaired short=0x<addr>` | The controller sent an unpair request |
 | `# target pair response not acknowledged: <err>`, `# target key seeds failed: <err>` | Pairing aborted |
 | `# tx <hex> err=<err>` | Every frame the firmware sends (PSDU without FCS); `err` 0 = sent and, where requested, acknowledged; -35 (`-ENOMSG` in Zephyr) = no acknowledgement |
@@ -69,6 +73,8 @@ them; on air they are little endian.
 | `target on [channel]` | Box mode: fixed channel (default 15, or the current fixed channel), own PAN/short/long address as filter, automatic acknowledgements on |
 | `target pair [seconds]` | Answer discovery and pair requests for this long (default 60) |
 | `target off` | Back to a pure sniffer (no acknowledgements, no transmissions) |
+| `target sweep [start]` | Try the built-in response variants (`docs/protocols/rf4ce.md`), one discovery round each, beginning with `start` (default 0). Pairing stays open; the next variant becomes active when a round ends. Needs box mode |
+| `target sweep off` | Stop the sweep and close pairing |
 | `target forget` | Clear the pairing table (RAM only; it is also lost on reset) |
 | `target status` | Report state, response overrides and pairing table |
 | `target vendor <hex id> [string] \| auto` | Vendor ID and vendor string (up to 7 characters) in the responses; `auto` mirrors the controller's |
