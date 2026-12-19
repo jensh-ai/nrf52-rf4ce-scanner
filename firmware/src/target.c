@@ -32,12 +32,12 @@
 #define KEY_LEN		16
 #define KEY_SEED_LEN	80
 /*
- * Pair response and key seeds: the Horizon remote often misses a frame sent
- * right after its own, so retry with a pause. It gives up about 200 ms after
- * an unacknowledged pair response (unverified how long it waits for seeds).
+ * Default pairing timing (target timing): retry pair response and key seeds
+ * with a pause; the Horizon remote gives up about 200 ms after an
+ * unacknowledged pair response.
  */
-#define CMD_TRIES	16
-#define CMD_RETRY_MS	10
+#define DEFAULT_TRIES		16
+#define DEFAULT_RETRY_MS	10
 #define SECURITY_LEVEL	0x05
 
 #define NWK_DATA	1
@@ -141,6 +141,7 @@ static struct {
 	uint8_t fcf_bit5;	/* mirrored from the controller's frames */
 	struct node_info info;	/* what we announce */
 	struct target_overrides ovr;	/* fixed values instead of mirroring */
+	struct target_timing tm;	/* pairing pauses, tries, addresses */
 	struct pair pairs[MAX_PAIRS];
 	/* discovery rounds and sweep */
 	int64_t last_discovery;		/* uptime in ms */
@@ -286,7 +287,7 @@ static struct pair *alloc_pair(const uint8_t ieee[8])
 	memset(p, 0, sizeof(*p));
 	p->used = true;
 	memcpy(p->ieee, ieee, 8);
-	p->short_addr = 0x0001 + (uint16_t)(p - t.pairs);
+	p->short_addr = t.tm.alloc_addr ? t.tm.alloc_addr : 0x0001 + (uint16_t)(p - t.pairs);
 	return p;
 }
 
@@ -343,9 +344,9 @@ static int send_cmd_retry(const struct mac_addr *dst, const uint8_t *body, size_
 {
 	int err = -EIO;
 
-	for (int try = 0; try < CMD_TRIES; try++) {
+	for (int try = 0; try < MAX(t.tm.tries, 1); try++) {
 		if (try)
-			k_msleep(CMD_RETRY_MS);
+			k_msleep(t.tm.retry_ms);
 		err = send_nwk(dst, NWK_CMD, -1, body, len, NULL);
 		if (!err)
 			break;
@@ -422,6 +423,7 @@ static int send_key_seeds(struct pair *p, uint8_t count)
 	for (int seq = 0; seq < count; seq++) {
 		body[0] = CMD_KEY_SEED;
 		body[1] = (uint8_t)seq;
+		k_msleep(seq ? t.tm.gap_ms : t.tm.first_ms);
 		/* Same content on every try: the remote may have got a seed whose ACK was lost. */
 		sys_rand_get(body + 2, KEY_SEED_LEN);
 		err = send_cmd_retry(&dst, body, sizeof(body));
@@ -486,6 +488,7 @@ static void handle_pair_request(const struct mac_frame *f, const uint8_t *body, 
 	n += put_node_info(rsp + n, &t.info);
 
 	dst = long_dst(f->src.ieee, f->src.pan);
+	k_msleep(t.tm.rsp_ms);
 	err = send_cmd_retry(&dst, rsp, n);
 	if (err) {
 		usb_serial_printf("# target pair response not acknowledged: %d", err);
@@ -704,6 +707,22 @@ void target_get_overrides(struct target_overrides *o)
 	*o = t.ovr;
 }
 
+void target_set_timing(const struct target_timing *tm)
+{
+	t.tm = *tm;
+}
+
+void target_get_timing(struct target_timing *tm)
+{
+	*tm = t.tm;
+}
+
+int target_set_short(uint16_t short_addr)
+{
+	t.short_addr = short_addr;
+	return t.on ? radio_set_identity(t.pan, t.short_addr, t.ieee, true) : 0;
+}
+
 void target_forget(void)
 {
 	memset(t.pairs, 0, sizeof(t.pairs));
@@ -726,6 +745,7 @@ void target_report(void)
 	char caps[8] = "auto";
 	char dev[8] = "auto";
 	char prof[2 * 7 + 1] = "auto";
+	char alloc[8] = "auto";
 
 	if (o->has_vendor) {
 		memcpy(vstr, o->vendor_str, 7);
@@ -742,6 +762,10 @@ void target_report(void)
 		hex_text(o->user, TARGET_USER_LEN, user);
 	usb_serial_printf("# target response vendor=%s caps=%s devtype=%s profiles=%s user=%s",
 		vendor, caps, dev, prof, o->has_user ? user : "-");
+	if (t.tm.alloc_addr)
+		snprintk(alloc, sizeof(alloc), "0x%04x", t.tm.alloc_addr);
+	usb_serial_printf("# target timing rsp=%u first=%u gap=%u tries=%u retry=%u alloc=%s",
+		t.tm.rsp_ms, t.tm.first_ms, t.tm.gap_ms, t.tm.tries, t.tm.retry_ms, alloc);
 	if (t.sweep)
 		usb_serial_printf("# target sweep step=%u of=%u name=%s", t.sweep_step,
 			(unsigned int)NUM_VARIANTS, variants[t.sweep_step].name);
@@ -764,6 +788,8 @@ void target_init(void)
 	t.ieee[7] = 0xf4;
 	t.pan = (uint16_t)((id1 >> 8) & 0x7fff) | 0x0100;
 	t.short_addr = 0x0000;
+	t.tm.tries = DEFAULT_TRIES;
+	t.tm.retry_ms = DEFAULT_RETRY_MS;
 	sys_rand_get(&t.tx_counter, sizeof(t.tx_counter));
 	t.tx_counter &= 0x00ffffff;
 }

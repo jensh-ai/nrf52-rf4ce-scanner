@@ -71,3 +71,10 @@ test('sweep lines', () => {
 	assert.deepEqual(parseLine('# target sweep done').target.flags, ['done']);
 	assert.equal(parseLine('# target round end requests=30').target.fields.requests, '30');
 });
+
+test('timing line', () => {
+	const tm = parseLine('# target timing rsp=0 first=100 gap=20 tries=16 retry=10 alloc=auto');
+	assert.equal(tm.target.event, 'timing');
+	assert.equal(tm.target.fields.first, '100');
+	assert.equal(tm.target.fields.alloc, 'auto');
+});

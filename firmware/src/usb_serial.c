@@ -96,8 +96,8 @@ bool usb_serial_write(const char *text, size_t len)
 
 void usb_serial_printf(const char *fmt, ...)
 {
-	/* Long enough for "# tx" with a full 127-byte PSDU in hex. */
-	char line[300];
+	/* Long enough for "# tx" with a full 127-byte PSDU in hex and for help. */
+	char line[400];
 	va_list ap;
 	int n;
 

@@ -33,6 +33,19 @@ struct target_overrides {
 	uint8_t profiles[7];
 };
 
+/*
+ * Pairing parameters, changeable at run time to probe what the controller
+ * expects. Pauses in ms; alloc_addr 0 = automatic (0x0001 + table slot).
+ */
+struct target_timing {
+	uint16_t rsp_ms;	/* before the pair response */
+	uint16_t first_ms;	/* between pair response and first key seed */
+	uint16_t gap_ms;	/* between key seeds */
+	uint8_t tries;		/* per pair response and key seed */
+	uint16_t retry_ms;	/* between tries */
+	uint16_t alloc_addr;	/* network address given to the controller */
+};
+
 void target_init(void);
 int target_on(uint8_t channel);
 void target_off(void);
@@ -42,6 +55,10 @@ void target_open_pairing(uint32_t seconds);
 void target_forget(void);
 void target_set_overrides(const struct target_overrides *o);
 void target_get_overrides(struct target_overrides *o);
+void target_set_timing(const struct target_timing *tm);
+void target_get_timing(struct target_timing *tm);
+/* Own network (short) address; applied to the radio filter at once if on. */
+int target_set_short(uint16_t short_addr);
 void target_report(void);
 /*
  * Try the built-in response variants one discovery round each, starting at

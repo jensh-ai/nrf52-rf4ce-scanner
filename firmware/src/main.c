@@ -19,7 +19,7 @@
 #include "target.h"
 #include "usb_serial.h"
 
-#define VERSION		"1.3.1"
+#define VERSION		"1.3.2"
 #define DEFAULT_DWELL_MS	300
 #define DEFAULT_TARGET_CHANNEL	15
 #define DEFAULT_PAIR_SECONDS	60
@@ -222,6 +222,63 @@ static bool handle_override(const char *sub, char *arg, char *rest)
 	return true;
 }
 
+/* target timing <rsp_ms> <first_ms> <gap_ms> [tries] [retry_ms] */
+static void handle_timing(char *arg, char *rest)
+{
+	static const unsigned long max[] = { 5000, 5000, 5000, 255, 5000 };
+	unsigned long v[ARRAY_SIZE(max)];
+	struct target_timing tm;
+	size_t n = 0;
+
+	target_get_timing(&tm);
+	v[3] = tm.tries;
+	v[4] = tm.retry_ms;
+	for (; arg && n < ARRAY_SIZE(v); arg = next_word(&rest), n++) {
+		if (!parse_uint(arg, &v[n]) || v[n] > max[n])
+			break;
+	}
+	if (n < 3 || arg || v[3] < 1) {
+		reply("# error target timing <rsp_ms> <first_ms> <gap_ms> [tries 1-255] [retry_ms]");
+		return;
+	}
+	tm.rsp_ms = (uint16_t)v[0];
+	tm.first_ms = (uint16_t)v[1];
+	tm.gap_ms = (uint16_t)v[2];
+	tm.tries = (uint8_t)v[3];
+	tm.retry_ms = (uint16_t)v[4];
+	target_set_timing(&tm);
+	reply("# ok target timing");
+	target_report();
+}
+
+/* target addr <own hex> [<allocated hex> | auto] */
+static void handle_addr(char *arg, char *rest)
+{
+	char *alloc = next_word(&rest);
+	struct target_timing tm;
+	unsigned long own;
+	unsigned long a = 0;
+	int err;
+
+	if (!parse_hex(arg, &own) || own > 0xfffd ||
+	    (alloc && !is_auto(alloc) && (!parse_hex(alloc, &a) || !a || a > 0xfffd))) {
+		reply("# error target addr <own hex> [<allocated hex> | auto]");
+		return;
+	}
+	if (alloc) {
+		target_get_timing(&tm);
+		tm.alloc_addr = (uint16_t)a;
+		target_set_timing(&tm);
+	}
+	err = target_set_short((uint16_t)own);
+	if (err) {
+		reply("# error target addr: %d", err);
+		return;
+	}
+	reply("# ok target addr");
+	target_report();
+}
+
 static void handle_target(const char *sub, char *rest)
 {
 	char *arg = next_word(&rest);
@@ -280,6 +337,10 @@ static void handle_target(const char *sub, char *rest)
 	} else if (!strcmp(sub, "forget")) {
 		target_forget();
 		reply("# ok target forget");
+	} else if (!strcmp(sub, "timing")) {
+		handle_timing(arg, rest);
+	} else if (!strcmp(sub, "addr")) {
+		handle_addr(arg, rest);
 	} else if (handle_override(sub, arg, rest)) {
 		return;
 	} else {
@@ -340,7 +401,8 @@ static void handle_command(char *line)
 		reply("# commands: channel <11-26>, scan [dwell_ms], start, stop, status, version, bootloader, "
 			"target on [channel] | off | pair [seconds] | sweep [start] | sweep off | forget | status | "
 			"vendor <id> [string] | user <text> | userhex <hex> | caps <hex> | devtype <hex> | "
-			"profiles <hex> (each also: auto)");
+			"profiles <hex> (each also: auto) | timing <rsp> <first> <gap> [tries] [retry] | "
+			"addr <own> [alloc|auto]");
 	} else {
 		reply("# error unknown command %s", cmd);
 	}
