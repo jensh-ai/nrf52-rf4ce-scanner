@@ -240,7 +240,7 @@ function details(record) {
 	}
 	if (record.nwk) {
 		const n = record.nwk;
-		lines.push(`NWK ${n.typeName} counter=${n.frameCounter} security=${n.security}${n.profileId !== null ? ` profile=${n.profileId}` : ''}${n.channelDesignator ? ` next-channel=${n.channelDesignator}` : ''}`);
+		lines.push(`NWK ${n.typeName} counter=${n.frameCounter} security=${n.security}${n.profileId !== null ? ` profile=${n.profileId}` : ''}${n.channelDesignator ? ` next-channel=${n.channelDesignator}` : ''}${n.reservedBit ? ' reserved-bit-5' : ''}`);
 	}
 	if (record.decrypted) {
 		lines.push(`decrypted ${toHex(record.plain, ' ')}`);

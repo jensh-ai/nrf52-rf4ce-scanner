@@ -19,7 +19,7 @@
 #include "radio.h"
 #include "usb_serial.h"
 
-#define VERSION		"1.0.0"
+#define VERSION		"1.0.1"
 #define DEFAULT_DWELL_MS	300
 #define POLL_MS		10
 #define FRAMES_PER_LOOP	16

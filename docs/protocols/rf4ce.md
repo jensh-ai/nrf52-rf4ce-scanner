@@ -7,11 +7,32 @@ scanning, so after a lock on one channel a remote that moves away is lost
 until the scan is restarted.
 
 **Status:** the decoders are tested against synthetic frames and, for
-CCM*, against OpenSSL. They are **not yet verified with a real RF4CE
-remote**. Byte orders in the security inputs follow the specification and
-Wireshark's RF4CE dissector. Whether the Horizon remote (Samsung
-KWR153703, for SMT-C5400/G7400/G7401) uses RF4CE at all is not publicly
-documented; the scanner shows it either way.
+CCM*, against OpenSSL. Byte orders in the security inputs follow the
+specification and Wireshark's RF4CE dissector; decryption of real frames is
+**unverified** (no pairing captured yet).
+
+## Observed: Horizon remote (Samsung KWR153703)
+
+The remote of the Horizon boxes (Samsung SMT-C5400/G7400/G7401) does use
+RF4CE. A key press seen with this scanner:
+
+```
+61 88 5b 15 70 71 17 01 4b | 2d 58 24 06 00 01 | 75 53 | 12 60 1f fe
+MAC header                 | NWK header        | data  | MIC
+```
+
+- MAC: data frame, ack request, PAN ID compression, short addresses;
+  PAN 0x7015, remote 0x4b01 → box 0x1771
+- NWK frame control 0x2d: data, **secured**, protocol version 1, and the
+  **reserved bit 5 set** (Wireshark's heuristic rejects such frames; this
+  decoder accepts them and marks the bit)
+- Profile 0x01 (ZRC 1.0), frame counter 0x00062458, two bytes of
+  ciphertext (command and key code) and a 4-byte MIC
+- Seen on channels **11 and 26**, not only the standard 15/20/25. One key
+  press is repeated about every 10 ms with the same frame counter and
+  increasing MAC sequence numbers (with gaps, so probably sent on other
+  channels in between) — what a remote does while it gets no
+  acknowledgement
 
 ## Detection
 

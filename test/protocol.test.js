@@ -158,3 +158,25 @@ test('keys survive a JSON round trip', () => {
 test('EUI-64 entry is MSB first', () => {
 	assert.deepEqual(parseEui64('88:77:66:55:44:33:22:11'), CONTROLLER);
 });
+
+// Captured from a Horizon remote (Samsung KWR153703) on channel 11; the
+// firmware then still appended the radio's RSSI/LQI bytes, removed here.
+test('real Horizon remote frame: secured ZRC 1.0 with reserved bit 5', async () => {
+	const psdu = Uint8Array.from(Buffer.from('61885b15707117014b2d5824060001755312601ffe', 'hex'));
+	const mac = parseMac(psdu);
+	assert.equal(mac.dstPan, 0x7015);
+	assert.equal(mac.dst.value, 0x1771);
+	assert.equal(mac.src.value, 0x4b01);
+	assert.ok(mac.ackRequest);
+	assert.ok(looksLikeRf4ce(mac));
+	const nwk = parseNwkHeader(mac.payload);
+	assert.equal(nwk.security, true);
+	assert.equal(nwk.reservedBit, true);
+	assert.equal(nwk.frameCounter, 0x00062458);
+	assert.equal(nwk.profileId, PROFILE.ZRC10);
+	// 2 bytes ciphertext (command + key code) and the 4-byte MIC
+	assert.equal(nwk.body.length, 6);
+	const record = await decodeFrame({ psdu }, new SecurityContext());
+	assert.equal(record.kind, 'rf4ce');
+	assert.equal(record.encrypted, true);
+});

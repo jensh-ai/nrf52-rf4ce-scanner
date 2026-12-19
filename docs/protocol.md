@@ -18,7 +18,7 @@ psdu: <hex> power: <rssi> lqi: <lqi> time: <us> channel: <channel>
 
 | Field | Meaning |
 |---|---|
-| `psdu` | Received frame, lowercase hex, without the FCS (the radio already checked it; frames with a bad FCS are not reported) |
+| `psdu` | Received frame, lowercase hex, without the FCS (the radio already checked it; frames with a bad FCS are not reported). Firmware 1.0.0 wrongly appended two bytes here: the radio stores RSSI/LQI in place of the FCS |
 | `power` | RSSI in dBm, `-32768` if unknown |
 | `lqi` | Link quality indicator, 0–255 |
 | `time` | Microseconds since boot, taken when the frame was handed over by the radio driver |

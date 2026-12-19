@@ -134,7 +134,9 @@ export function looksLikeRf4ce(mac) {
 	const fcf = mac.payload[0];
 	const frameType = fcf & 0x03;
 	const version = (fcf >> 3) & 0x03;
-	if (frameType === 0 || version !== 1 || fcf & 0x20) {
+	// Bit 5 is reserved, but the Horizon (Samsung) remote sets it, so it is
+	// accepted and only reported.
+	if (frameType === 0 || version !== 1) {
 		return false;
 	}
 	const header = 5 + (frameType === NWK_FRAME.COMMAND ? 0 : 1) + (frameType === NWK_FRAME.VENDOR ? 2 : 0);
@@ -148,6 +150,7 @@ export function parseNwkHeader(payload) {
 		frameType: fcf & 0x03,
 		security: Boolean(fcf & 0x04),
 		protocolVersion: (fcf >> 3) & 0x03,
+		reservedBit: Boolean(fcf & 0x20),
 		channelDesignator: [null, 15, 20, 25][(fcf >> 6) & 0x03],
 		frameCounter: readU32(payload, 1),
 		profileId: null,
