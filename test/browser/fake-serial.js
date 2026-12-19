@@ -32,6 +32,8 @@
 			// The demo script carries the firmware's own answers.
 			if (arg === 'pair') {
 				play('target');
+			} else if (['vendor', 'user', 'userhex', 'caps', 'devtype', 'profiles'].includes(arg)) {
+				emit(`# ok target ${arg}`);
 			} else if (arg === 'status') {
 				emit('# target on=0 channel=15 pan=0x1a2b short=0x0000 ieee=f4:ce:36:c3:11:22:33:44 pairing=0');
 			}

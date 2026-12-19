@@ -47,9 +47,10 @@ Lines starting with `# `:
 | `# target paired controller=<eui64> target=<eui64> short=0x<addr> pan=0x<pan> secured=<0/1> verified=<0/1> key=<hex or ->` | After the key seeds (`verified=0`) and again when the controller's first secured ping decrypted (`verified=1`). Also listed by `target status` |
 | `# target data short=0x<addr> type=<nwk type> profile=0x<id> counter=<n> payload=<hex>` | Decrypted payload of a secured frame from a paired controller. Repetitions (same or older frame counter) are dropped |
 | `# target mic error short=0x<addr> counter=<n>` | A secured frame did not authenticate with the pairing key |
+| `# target response vendor=<auto or 0x<id>:<string>> caps=<auto or 0x..> devtype=<auto or 0x..> profiles=<auto or hex> user=<- or hex>` | With `target status` and after each override command: what discovery and pair responses announce |
 | `# target unpaired short=0x<addr>` | The controller sent an unpair request |
 | `# target pair response not acknowledged: <err>`, `# target key seeds failed: <err>` | Pairing aborted |
-| `# tx <hex> err=<err>` | Every frame the firmware sends (PSDU without FCS); `err` 0 = sent and, where requested, acknowledged; -42 (`-ENOMSG`) = no acknowledgement |
+| `# tx <hex> err=<err>` | Every frame the firmware sends (PSDU without FCS); `err` 0 = sent and, where requested, acknowledged; -35 (`-ENOMSG` in Zephyr) = no acknowledgement |
 
 EUI-64 addresses are written MSB first (`f4:ce:36:…`), as Wireshark shows
 them; on air they are little endian.
@@ -69,7 +70,13 @@ them; on air they are little endian.
 | `target pair [seconds]` | Answer discovery and pair requests for this long (default 60) |
 | `target off` | Back to a pure sniffer (no acknowledgements, no transmissions) |
 | `target forget` | Clear the pairing table (RAM only; it is also lost on reset) |
-| `target status` | Report state and pairing table |
+| `target status` | Report state, response overrides and pairing table |
+| `target vendor <hex id> [string] \| auto` | Vendor ID and vendor string (up to 7 characters) in the responses; `auto` mirrors the controller's |
+| `target user <text> \| -` | User string (up to 15 characters, no spaces) in the responses; `-` sends none (default) |
+| `target userhex <hex>` | User string as up to 15 raw bytes, e.g. a GDP class descriptor layout |
+| `target caps <hex> \| auto` | Node capabilities byte (bit 0 target, 1 mains, 2 security, 3 channel normalization); `auto` = target + mains + the controller's security bit |
+| `target devtype <hex> \| auto` | Announced device type; `auto` = the requested one, set-top box (0x09) for "all" |
+| `target profiles <hex bytes> \| auto` | Announced profile IDs, e.g. `0201` for ZID + ZRC 1.0; `auto` mirrors the controller's |
 
 The radio always runs in promiscuous mode, so all frames are reported in
 both modes. Outside box mode automatic acknowledgements are off and the

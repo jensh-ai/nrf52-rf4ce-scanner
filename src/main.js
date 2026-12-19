@@ -497,6 +497,14 @@ function init() {
 		$('target-status').textContent = 'Pairing open for 60 s: hold the remote\'s pairing key now.';
 	});
 	$('btn-target-off').addEventListener('click', stopTarget);
+	$('cmd-form').addEventListener('submit', async (e) => {
+		e.preventDefault();
+		const cmd = $('cmd').value.trim();
+		if (cmd) {
+			log(`> ${cmd}`);
+			await send(cmd);
+		}
+	});
 	$('btn-bootloader').addEventListener('click', async () => {
 		await send('bootloader');
 		log('rebooting into the UF2 bootloader; copy the .uf2 file to the NICENANO drive');

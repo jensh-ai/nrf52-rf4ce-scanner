@@ -109,3 +109,13 @@ test('firmware target mode pairs, derives the key and answers secured', { skip: 
 	assert.match(data[0], /profile=0x01 counter=101 payload=0141/);
 	assert.ok(out.some((l) => l.startsWith('# target mic error')));
 });
+
+test('response overrides replace the mirrored values', { skip: !built && 'harness not built' }, async () => {
+	const out = run(['on 15', 'pair 60', 'ovr', `rx ${toHex(discoveryRequest())}`, 'status']);
+	const rsp = await decodeFrame({ psdu: txFrames(out)[0] }, new SecurityContext());
+	assert.equal(rsp.command.fields.vendor, 'Samsung');
+	assert.equal(rsp.command.fields.vendorString, 'SAMSUNG');
+	assert.equal(rsp.command.fields.userString, 'SMT-G7400');
+	assert.equal(rsp.command.fields.node.channelNormalization, true);
+	assert.ok(out.some((l) => l.startsWith('# target response vendor=0x0003:SAMSUNG caps=0x0f devtype=auto profiles=auto user=534d542d4737343030')), out.join('\n'));
+});

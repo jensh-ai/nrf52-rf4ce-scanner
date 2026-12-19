@@ -4,6 +4,7 @@
  *   on <channel>     target on
  *   pair <seconds>   open pairing
  *   status           target report
+ *   ovr              fixed response overrides (Samsung, user string, caps 0x0f)
  * Everything the firmware prints (and every transmitted frame as "# tx")
  * goes to stdout.
  */
@@ -59,6 +60,13 @@ int main(void)
 			target_on(atoi(line + 3));
 		} else if (!strncmp(line, "pair ", 5)) {
 			target_open_pairing(atoi(line + 5));
+		} else if (!strcmp(line, "ovr")) {
+			struct target_overrides o = {
+				.has_vendor = true, .vendor_id = 0x0003, .vendor_str = "SAMSUNG",
+				.has_user = true, .user = "SMT-G7400",
+				.has_caps = true, .caps = 0x0f,
+			};
+			target_set_overrides(&o);
 		} else if (!strcmp(line, "status")) {
 			target_report();
 		}

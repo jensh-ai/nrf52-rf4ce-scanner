@@ -145,3 +145,26 @@ remote:** whether the Horizon remote pairs with a standard ZRC 1.0 target at
 all. Its manual asks to aim at the box while holding the pairing key, so
 part of the pairing may use infrared, and the remote may expect vendor
 specific data in the discovery response.
+
+### First pairing attempt with the Horizon remote
+
+Holding the key with the two circular arrows (bottom right of the keyboard
+side) starts discovery. Observed on channel 15:
+
+- Controller EUI-64 `00:15:5f:00:3d:3f:f1:67`; the prefix 00:15:5F belongs
+  to GreenPeak Technologies, so the radio is a GreenPeak chip
+- Vendor 0x10EF "UEIC" (Universal Electronics), user string
+  `URC184210-01R00`, node capabilities 0x0c (security, channel
+  normalization), device type remote control, profiles **ZID (0x02) and
+  ZRC 1.0 (0x01)**, search device type 0xff (all)
+- One discovery request per second on this channel for about 26 s; the MAC
+  sequence number advances by 5 per second, so it probably cycles over five
+  channels (it was also seen on 11 and 26)
+- The firmware's discovery responses (mirrored vendor, set-top box, ZID +
+  ZRC 1.0, no user string) were **acknowledged** by the remote, but no pair
+  request followed: the remote rejects the content, not the timing
+- Its key presses use profile ZID (keyboard side, presumably HID reports)
+  and ZRC 1.0 (front side)
+
+The response content can be changed at run time (`target vendor`, `user`,
+`userhex`, `caps`, `devtype`, `profiles`) to find what the remote expects.

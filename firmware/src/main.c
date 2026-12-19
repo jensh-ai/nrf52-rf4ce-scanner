@@ -19,7 +19,7 @@
 #include "target.h"
 #include "usb_serial.h"
 
-#define VERSION		"1.1.0"
+#define VERSION		"1.2.0"
 #define DEFAULT_DWELL_MS	300
 #define DEFAULT_TARGET_CHANNEL	15
 #define DEFAULT_PAIR_SECONDS	60
@@ -112,6 +112,116 @@ static char *next_word(char **rest)
 	return word;
 }
 
+static bool parse_hex(const char *s, unsigned long *value)
+{
+	char *end;
+
+	if (!s || !*s)
+		return false;
+	*value = strtoul(s, &end, 16);
+	return *end == '\0';
+}
+
+/* Hex digits (optionally 0x-prefixed) into bytes; returns the count or -1. */
+static int parse_hex_bytes(const char *s, uint8_t *out, size_t max)
+{
+	size_t n = 0;
+	char pair[3] = { 0 };
+	unsigned long v;
+
+	if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X'))
+		s += 2;
+	while (s[0] && s[1]) {
+		if (n == max)
+			return -1;
+		pair[0] = s[0];
+		pair[1] = s[1];
+		if (!parse_hex(pair, &v))
+			return -1;
+		out[n++] = (uint8_t)v;
+		s += 2;
+	}
+	return *s ? -1 : (int)n;
+}
+
+static bool is_auto(const char *arg)
+{
+	return arg && !strcmp(arg, "auto");
+}
+
+/* target vendor|user|userhex|caps|devtype|profiles ...: response overrides */
+static bool handle_override(const char *sub, char *arg, char *rest)
+{
+	struct target_overrides o;
+	unsigned long value;
+	int n;
+
+	target_get_overrides(&o);
+	if (!strcmp(sub, "vendor")) {
+		char *name = next_word(&rest);
+
+		if (is_auto(arg)) {
+			o.has_vendor = false;
+		} else if (parse_hex(arg, &value) && value <= 0xffff) {
+			o.has_vendor = true;
+			o.vendor_id = (uint16_t)value;
+			memset(o.vendor_str, 0, sizeof(o.vendor_str));
+			if (name)
+				memcpy(o.vendor_str, name, MIN(strlen(name), sizeof(o.vendor_str)));
+		} else {
+			reply("# error target vendor <hex id> [string] | auto");
+			return true;
+		}
+	} else if (!strcmp(sub, "user")) {
+		if (!arg || !strcmp(arg, "-")) {
+			o.has_user = false;
+		} else {
+			o.has_user = true;
+			memset(o.user, 0, sizeof(o.user));
+			memcpy(o.user, arg, MIN(strlen(arg), sizeof(o.user)));
+		}
+	} else if (!strcmp(sub, "userhex")) {
+		memset(o.user, 0, sizeof(o.user));
+		if (!arg || parse_hex_bytes(arg, o.user, sizeof(o.user)) < 0) {
+			reply("# error target userhex <up to 15 bytes hex>");
+			return true;
+		}
+		o.has_user = true;
+	} else if (!strcmp(sub, "caps") || !strcmp(sub, "devtype")) {
+		bool caps = !strcmp(sub, "caps");
+		bool fixed = !is_auto(arg);
+
+		if (fixed && !(parse_hex(arg, &value) && value <= 0xff)) {
+			reply("# error target %s <hex> | auto", sub);
+			return true;
+		}
+		if (caps) {
+			o.has_caps = fixed;
+			o.caps = fixed ? (uint8_t)value : 0;
+		} else {
+			o.has_dev_type = fixed;
+			o.dev_type = fixed ? (uint8_t)value : 0;
+		}
+	} else if (!strcmp(sub, "profiles")) {
+		if (is_auto(arg)) {
+			o.num_prof = 0;
+		} else {
+			n = arg ? parse_hex_bytes(arg, o.profiles, sizeof(o.profiles)) : -1;
+			if (n <= 0) {
+				reply("# error target profiles <hex bytes, e.g. 0201> | auto");
+				return true;
+			}
+			o.num_prof = (uint8_t)n;
+		}
+	} else {
+		return false;
+	}
+	target_set_overrides(&o);
+	reply("# ok target %s", sub);
+	target_report();
+	return true;
+}
+
 static void handle_target(const char *sub, char *rest)
 {
 	char *arg = next_word(&rest);
@@ -153,6 +263,8 @@ static void handle_target(const char *sub, char *rest)
 	} else if (!strcmp(sub, "forget")) {
 		target_forget();
 		reply("# ok target forget");
+	} else if (handle_override(sub, arg, rest)) {
+		return;
 	} else {
 		reply("# error unknown target command %s", sub);
 	}
@@ -209,7 +321,9 @@ static void handle_command(char *line)
 		enter_bootloader();
 	} else if (!strcmp(cmd, "help")) {
 		reply("# commands: channel <11-26>, scan [dwell_ms], start, stop, status, version, bootloader, "
-			"target on [channel] | off | pair [seconds] | forget | status");
+			"target on [channel] | off | pair [seconds] | forget | status | "
+			"vendor <id> [string] | user <text> | userhex <hex> | caps <hex> | devtype <hex> | "
+			"profiles <hex> (each also: auto)");
 	} else {
 		reply("# error unknown command %s", cmd);
 	}

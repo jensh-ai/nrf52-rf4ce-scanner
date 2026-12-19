@@ -16,6 +16,7 @@
 #include <errno.h>
 #include <string.h>
 #include <zephyr/kernel.h>
+#include <zephyr/sys/printk.h>
 #include <zephyr/random/random.h>
 #include <zephyr/sys/byteorder.h>
 #include <hal/nrf_ficr.h>
@@ -64,6 +65,8 @@ struct node_info {
 	uint8_t node_caps;
 	uint16_t vendor_id;
 	uint8_t vendor_str[7];
+	bool has_user;
+	uint8_t user[TARGET_USER_LEN];
 	uint8_t num_dev;
 	uint8_t dev_types[3];
 	uint8_t num_prof;
@@ -93,6 +96,7 @@ static struct {
 	uint8_t mac_seq;
 	uint8_t fcf_bit5;	/* mirrored from the controller's frames */
 	struct node_info info;	/* what we announce */
+	struct target_overrides ovr;	/* fixed values instead of mirroring */
 	struct pair pairs[MAX_PAIRS];
 } t;
 
@@ -136,8 +140,13 @@ static int parse_node_info(const uint8_t *p, size_t len, struct node_info *ni)
 	ni->vendor_id = sys_get_le16(p + 1);
 	memcpy(ni->vendor_str, p + 3, 7);
 	app = p[10];
-	if (app & 0x01)
-		off += 15;	/* user string */
+	ni->has_user = app & 0x01;
+	if (ni->has_user) {
+		if (len < off + TARGET_USER_LEN)
+			return -EINVAL;
+		memcpy(ni->user, p + off, TARGET_USER_LEN);
+		off += TARGET_USER_LEN;
+	}
 	ni->num_dev = (app >> 1) & 0x03;
 	ni->num_prof = (app >> 4) & 0x07;
 	if (len < off + ni->num_dev + ni->num_prof)
@@ -156,25 +165,39 @@ static size_t put_node_info(uint8_t *p, const struct node_info *ni)
 	p[0] = ni->node_caps;
 	sys_put_le16(ni->vendor_id, p + 1);
 	memcpy(p + 3, ni->vendor_str, 7);
-	p[10] = (ni->num_dev << 1) | (ni->num_prof << 4);
+	p[10] = (ni->has_user ? 0x01 : 0) | (ni->num_dev << 1) | (ni->num_prof << 4);
+	if (ni->has_user) {
+		memcpy(p + off, ni->user, TARGET_USER_LEN);
+		off += TARGET_USER_LEN;
+	}
 	memcpy(p + off, ni->dev_types, ni->num_dev);
 	off += ni->num_dev;
 	memcpy(p + off, ni->profiles, ni->num_prof);
 	return off + ni->num_prof;
 }
 
-/* Take vendor, profiles and device type from the controller's request. */
+/*
+ * Take vendor, profiles and device type from the controller's request,
+ * unless fixed with target_set_overrides().
+ */
 static void mirror_info(const struct node_info *req, uint8_t requested_type)
 {
+	const struct target_overrides *o = &t.ovr;
 	struct node_info *ni = &t.info;
 
-	ni->node_caps = NODE_TARGET | NODE_MAINS | (req->node_caps & NODE_SECURITY);
-	ni->vendor_id = req->vendor_id;
-	memcpy(ni->vendor_str, req->vendor_str, 7);
+	ni->node_caps = o->has_caps ? o->caps :
+		NODE_TARGET | NODE_MAINS | (req->node_caps & NODE_SECURITY);
+	ni->vendor_id = o->has_vendor ? o->vendor_id : req->vendor_id;
+	memcpy(ni->vendor_str, o->has_vendor ? o->vendor_str : req->vendor_str, 7);
+	ni->has_user = o->has_user;
+	memcpy(ni->user, o->user, TARGET_USER_LEN);
 	ni->num_dev = 1;
-	ni->dev_types[0] = requested_type == DEVICE_ALL ? DEVICE_SET_TOP_BOX : requested_type;
-	ni->num_prof = req->num_prof;
-	memcpy(ni->profiles, req->profiles, req->num_prof);
+	if (o->has_dev_type)
+		ni->dev_types[0] = o->dev_type;
+	else
+		ni->dev_types[0] = requested_type == DEVICE_ALL ? DEVICE_SET_TOP_BOX : requested_type;
+	ni->num_prof = o->num_prof ? o->num_prof : req->num_prof;
+	memcpy(ni->profiles, o->num_prof ? o->profiles : req->profiles, ni->num_prof);
 	if (!ni->num_prof) {
 		ni->num_prof = 1;
 		ni->profiles[0] = PROFILE_ZRC10;
@@ -553,6 +576,16 @@ void target_open_pairing(uint32_t seconds)
 	t.pair_until = k_uptime_get() + (int64_t)seconds * 1000;
 }
 
+void target_set_overrides(const struct target_overrides *o)
+{
+	t.ovr = *o;
+}
+
+void target_get_overrides(struct target_overrides *o)
+{
+	*o = t.ovr;
+}
+
 void target_forget(void)
 {
 	memset(t.pairs, 0, sizeof(t.pairs));
@@ -563,10 +596,34 @@ void target_report(void)
 	char ieee[24];
 	int64_t left = t.pair_until - k_uptime_get();
 
+	const struct target_overrides *o = &t.ovr;
+	char user[2 * TARGET_USER_LEN + 1];
+	char vstr[8];
+
 	ieee_text(t.ieee, ieee);
 	usb_serial_printf("# target on=%u channel=%u pan=0x%04x short=0x%04x ieee=%s pairing=%u",
 		t.on, t.channel, t.pan, t.short_addr, ieee,
 		(unsigned int)(pairing_open() ? (left + 999) / 1000 : 0));
+	char vendor[16] = "auto";
+	char caps[8] = "auto";
+	char dev[8] = "auto";
+	char prof[2 * 7 + 1] = "auto";
+
+	if (o->has_vendor) {
+		memcpy(vstr, o->vendor_str, 7);
+		vstr[7] = '\0';
+		snprintk(vendor, sizeof(vendor), "0x%04x:%s", o->vendor_id, vstr);
+	}
+	if (o->has_caps)
+		snprintk(caps, sizeof(caps), "0x%02x", o->caps);
+	if (o->has_dev_type)
+		snprintk(dev, sizeof(dev), "0x%02x", o->dev_type);
+	if (o->num_prof)
+		hex_text(o->profiles, o->num_prof, prof);
+	if (o->has_user)
+		hex_text(o->user, TARGET_USER_LEN, user);
+	usb_serial_printf("# target response vendor=%s caps=%s devtype=%s profiles=%s user=%s",
+		vendor, caps, dev, prof, o->has_user ? user : "-");
 	for (int i = 0; i < MAX_PAIRS; i++) {
 		if (t.pairs[i].used)
 			report_pair(&t.pairs[i]);
