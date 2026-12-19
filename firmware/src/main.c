@@ -19,7 +19,7 @@
 #include "target.h"
 #include "usb_serial.h"
 
-#define VERSION		"1.3.3"
+#define VERSION		"1.3.4"
 #define DEFAULT_DWELL_MS	300
 #define DEFAULT_TARGET_CHANNEL	15
 #define DEFAULT_PAIR_SECONDS	60
@@ -279,22 +279,49 @@ static void handle_addr(char *arg, char *rest)
 	target_report();
 }
 
-/* target seeds long|long-own|short: key seed addressing */
-static void handle_seeds(const char *arg)
+static int seed_mode(const char *arg)
+{
+	for (int i = 0; arg && i < TARGET_SEEDS_NUM; i++) {
+		if (!strcmp(arg, target_seed_names[i]))
+			return i;
+	}
+	return -1;
+}
+
+/* target seeds <seed 0> [<other seeds>]: key seed addressing */
+static void handle_seeds(char *arg, char *rest)
+{
+	char *other = next_word(&rest);
+	int first = seed_mode(arg);
+	int later = other ? seed_mode(other) : first;
+	struct target_timing tm;
+
+	if (first < 0 || later < 0 || next_word(&rest)) {
+		reply("# error target seeds <long|long-own|short> [<long|long-own|short>]");
+		return;
+	}
+	target_get_timing(&tm);
+	tm.seed_addr0 = (uint8_t)first;
+	tm.seed_addr = (uint8_t)later;
+	target_set_timing(&tm);
+	reply("# ok target seeds");
+	target_report();
+}
+
+/* target seedack on|off: acknowledgement request on key seeds */
+static void handle_seedack(const char *arg)
 {
 	struct target_timing tm;
 
-	target_get_timing(&tm);
-	for (uint8_t i = 0; arg && i < TARGET_SEEDS_NUM; i++) {
-		if (!strcmp(arg, target_seed_names[i])) {
-			tm.seed_addr = i;
-			target_set_timing(&tm);
-			reply("# ok target seeds %s", arg);
-			target_report();
-			return;
-		}
+	if (!arg || (strcmp(arg, "on") && strcmp(arg, "off"))) {
+		reply("# error target seedack on | off");
+		return;
 	}
-	reply("# error target seeds long | long-own | short");
+	target_get_timing(&tm);
+	tm.seed_noack = !strcmp(arg, "off");
+	target_set_timing(&tm);
+	reply("# ok target seedack %s", arg);
+	target_report();
 }
 
 static void handle_target(const char *sub, char *rest)
@@ -360,7 +387,9 @@ static void handle_target(const char *sub, char *rest)
 	} else if (!strcmp(sub, "addr")) {
 		handle_addr(arg, rest);
 	} else if (!strcmp(sub, "seeds")) {
-		handle_seeds(arg);
+		handle_seeds(arg, rest);
+	} else if (!strcmp(sub, "seedack")) {
+		handle_seedack(arg);
 	} else if (handle_override(sub, arg, rest)) {
 		return;
 	} else {
@@ -422,7 +451,7 @@ static void handle_command(char *line)
 			"target on [channel] | off | pair [seconds] | sweep [start] | sweep off | forget | status | "
 			"vendor <id> [string] | user <text> | userhex <hex> | caps <hex> | devtype <hex> | "
 			"profiles <hex> (each also: auto) | timing <rsp> <first> <gap> [tries] [retry] | "
-			"addr <own> [alloc|auto] | seeds long|long-own|short");
+			"addr <own> [alloc|auto] | seeds <seed0> [<rest>] | seedack on|off");
 	} else {
 		reply("# error unknown command %s", cmd);
 	}

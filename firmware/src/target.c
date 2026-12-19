@@ -297,8 +297,8 @@ static struct pair *alloc_pair(const uint8_t ieee[8])
  * Send a NWK frame. dst decides the addressing: long during pairing, short
  * afterwards. With pair set, the payload is secured with its key.
  */
-static int send_nwk(const struct mac_addr *dst, uint8_t type, int profile,
-	const uint8_t *body, size_t len, const struct pair *pair)
+static int send_nwk_ar(const struct mac_addr *dst, uint8_t type, int profile,
+	const uint8_t *body, size_t len, const struct pair *pair, bool ack)
 {
 	uint8_t psdu[RADIO_PSDU_MAX];
 	char text[2 * RADIO_PSDU_MAX + 1];
@@ -310,7 +310,7 @@ static int send_nwk(const struct mac_addr *dst, uint8_t type, int profile,
 	int err;
 
 	memcpy(src.ieee, t.ieee, 8);
-	off = mac_build_header(psdu, t.mac_seq++, true, dst, &src);
+	off = mac_build_header(psdu, t.mac_seq++, ack, dst, &src);
 	nwk = psdu + off;
 	nwk[0] = type | NWK_FCF_VERSION | t.fcf_bit5 | (pair ? NWK_FCF_SECURED : 0);
 	sys_put_le32(t.tx_counter++, nwk + 1);
@@ -337,6 +337,12 @@ static int send_nwk(const struct mac_addr *dst, uint8_t type, int profile,
 	hex_text(psdu, off, text);
 	usb_serial_printf("# tx %s err=%d", text, err);
 	return err;
+}
+
+static int send_nwk(const struct mac_addr *dst, uint8_t type, int profile,
+	const uint8_t *body, size_t len, const struct pair *pair)
+{
+	return send_nwk_ar(dst, type, profile, body, len, pair, true);
 }
 
 /* Send a NWK command, retrying with a pause until it is acknowledged. */
@@ -414,17 +420,17 @@ static void fold_key(const uint8_t seeds[KEY_SEED_LEN], uint8_t key[KEY_LEN])
 
 const char *const target_seed_names[TARGET_SEEDS_NUM] = { "long", "long-own", "short" };
 
-static struct mac_addr seed_dst(const struct pair *p)
+static struct mac_addr seed_dst(const struct pair *p, uint8_t mode)
 {
-	if (t.tm.seed_addr == TARGET_SEEDS_SHORT)
+	if (mode == TARGET_SEEDS_SHORT)
 		return short_dst(p);
-	return long_dst(p->ieee, t.tm.seed_addr == TARGET_SEEDS_LONG_OWN ? t.pan : p->pan);
+	return long_dst(p->ieee, mode == TARGET_SEEDS_LONG_OWN ? t.pan : p->pan);
 }
 
 /* Send count key seeds; a seed is accepted once acknowledged. */
 static int send_key_seeds(struct pair *p, uint8_t count)
 {
-	struct mac_addr dst = seed_dst(p);
+	struct mac_addr dst;
 	uint8_t acc[KEY_SEED_LEN] = { 0 };
 	uint8_t body[2 + KEY_SEED_LEN];
 	int err = -EIO;
@@ -435,7 +441,11 @@ static int send_key_seeds(struct pair *p, uint8_t count)
 		k_msleep(seq ? t.tm.gap_ms : t.tm.first_ms);
 		/* Same content on every try: the remote may have got a seed whose ACK was lost. */
 		sys_rand_get(body + 2, KEY_SEED_LEN);
-		err = send_cmd_retry(&dst, body, sizeof(body));
+		dst = seed_dst(p, seq ? t.tm.seed_addr : t.tm.seed_addr0);
+		if (t.tm.seed_noack)
+			err = send_nwk_ar(&dst, NWK_CMD, -1, body, sizeof(body), NULL, false);
+		else
+			err = send_cmd_retry(&dst, body, sizeof(body));
 		if (err)
 			return err;
 		for (int i = 0; i < KEY_SEED_LEN; i++)
@@ -773,9 +783,10 @@ void target_report(void)
 		vendor, caps, dev, prof, o->has_user ? user : "-");
 	if (t.tm.alloc_addr)
 		snprintk(alloc, sizeof(alloc), "0x%04x", t.tm.alloc_addr);
-	usb_serial_printf("# target timing rsp=%u first=%u gap=%u tries=%u retry=%u alloc=%s seeds=%s",
+	usb_serial_printf("# target timing rsp=%u first=%u gap=%u tries=%u retry=%u alloc=%s seeds=%s,%s seedack=%s",
 		t.tm.rsp_ms, t.tm.first_ms, t.tm.gap_ms, t.tm.tries, t.tm.retry_ms, alloc,
-		target_seed_names[t.tm.seed_addr % TARGET_SEEDS_NUM]);
+		target_seed_names[t.tm.seed_addr0 % TARGET_SEEDS_NUM],
+		target_seed_names[t.tm.seed_addr % TARGET_SEEDS_NUM], t.tm.seed_noack ? "off" : "on");
 	if (t.sweep)
 		usb_serial_printf("# target sweep step=%u of=%u name=%s", t.sweep_step,
 			(unsigned int)NUM_VARIANTS, variants[t.sweep_step].name);

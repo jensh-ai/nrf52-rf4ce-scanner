@@ -10,7 +10,7 @@ Pair the Horizon remote (Samsung KWR153703, made by UEI as URC184210,
 GreenPeak radio, profiles ZID + ZRC 1.0) with the scanner in box mode, since
 the original Horizon box is not available, and then read its key presses.
 
-## State (firmware 1.3.3)
+## State (firmware 1.3.4)
 
 - Sniffing works on real hardware: discovery requests, the remote's vendor
   broadcasts and its secured data frames to the old box are received.
@@ -23,7 +23,8 @@ the original Horizon box is not available, and then read its key presses.
   after a failure. Details in `docs/protocols/rf4ce.md`.
 - Firmware 1.3.1 retries pair response and key seeds up to 16 times with
   10 ms pauses and prints `# tx` lines in full; 1.3.2 adds `target timing`
-  and `target addr`, 1.3.3 `target seeds`. Pairing still fails after seed 0.
+  and `target addr`, 1.3.3 `target seeds`, 1.3.4 per-seed addressing and `target seedack`.
+  Pairing still fails after seed 0.
 - Key seeds, ping verification and decryption are only tested on the host
   (`test/firmware.test.js`).
 - Without a power cycle after flashing the radio may hang (`received=0`,
@@ -39,13 +40,14 @@ the original Horizon box is not available, and then read its key presses.
 
 ## Next step
 
-Firmware 1.3.3 (`target seeds`). With 1.3.1/1.3.2 the remote acknowledged
-the pair response and key seed 0 (even 400 ms later) but never seed 1, see
-`docs/protocols/rf4ce.md`. Try, each with `target sweep 6` and one press of
-the pairing key: `target seeds long-own`, then `target seeds short`
-(`target timing 0 0 0` as default timing). Then the addresses
-(`target addr`). Afterwards find out whether any user string works or only
-the model name.
+Firmware 1.3.4. Only seed 0 to the long address on PAN 0xffff is ever
+acknowledged, seed 1 never (see `docs/protocols/rf4ce.md`). Try, each with
+`target sweep 6` and one press of the pairing key:
+`target seeds long short`, `target seeds long long-own`, then
+`target seeds long` with `target seedack off` and `target timing 0 0 10`
+(success shows as `verified=1` after the remote's ping). Then the
+addresses (`target addr`). Afterwards find out whether any user string
+works or only the model name.
 
 ## Working setup
 

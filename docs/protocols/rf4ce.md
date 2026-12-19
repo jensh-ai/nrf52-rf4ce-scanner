@@ -239,3 +239,12 @@ controller's long address on PAN 0xffff (its PAN from the pair request).
 **Unverified** guess: after the pair response the remote takes over the
 target's PAN and the allocated short address and filters on them. Firmware
 1.3.3 makes the seed addressing selectable (`target seeds`).
+
+With 1.3.3 (no pauses): seeds to the remote's long address on the target's
+PAN 0x496d (PAN ID compression) or to the allocated short address 0x0001 on
+that PAN: **seed 0 is not acknowledged** either way. At seed 0 the remote
+only accepts its long address on PAN 0xffff; afterwards it acknowledges
+nothing. Open (**unverified**): it switches addresses with seed 0, or it
+expects the seeds without acknowledgement request. Firmware 1.3.4 can
+address seed 0 and the others differently and send seeds without ACK
+request (`target seeds <seed 0> <others>`, `target seedack off`).

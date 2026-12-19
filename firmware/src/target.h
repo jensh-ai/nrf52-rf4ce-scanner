@@ -44,7 +44,9 @@ struct target_timing {
 	uint8_t tries;		/* per pair response and key seed */
 	uint16_t retry_ms;	/* between tries */
 	uint16_t alloc_addr;	/* network address given to the controller */
-	uint8_t seed_addr;	/* TARGET_SEEDS_*: how key seeds are addressed */
+	uint8_t seed_addr0;	/* TARGET_SEEDS_*: how key seed 0 is addressed */
+	uint8_t seed_addr;	/* TARGET_SEEDS_*: how the other key seeds are */
+	bool seed_noack;	/* send key seeds without acknowledgement request */
 };
 
 /* Key seed addressing: destination mode and destination PAN. */
