@@ -18,6 +18,17 @@ install; everything runs locally in the page.
   as implemented here, and what is verified
 - **containers/**, **scripts/build.sh** – reproducible firmware build with podman
 
+## The remote
+
+The Horizon remote (Samsung KWR153703, made by UEI) that this was built
+with: front side with ZRC 1.0 keys, keyboard side with ZID (HID) keys; the
+pairing key is the one with the two circular arrows at the bottom right of
+the keyboard side.
+
+![Horizon remote, front](docs/images/horizon-remote-front.jpg)
+
+![Horizon remote, keyboard side](docs/images/horizon-remote-keyboard.jpg)
+
 ## What the app does
 
 - Connects over **WebUSB** (Android Chrome, ChromeOS) or **Web Serial**
