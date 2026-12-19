@@ -48,7 +48,8 @@ Lines starting with `# `:
 | `# target data short=0x<addr> type=<nwk type> profile=0x<id> counter=<n> payload=<hex>` | Decrypted payload of a secured frame from a paired controller. Repetitions (same or older frame counter) are dropped |
 | `# target mic error short=0x<addr> counter=<n>` | A secured frame did not authenticate with the pairing key |
 | `# target response vendor=<auto or 0x<id>:<string>> caps=<auto or 0x..> devtype=<auto or 0x..> profiles=<auto or hex> user=<- or hex>` | With `target status` and after each override command: what discovery and pair responses announce |
-| `# target timing rsp=<ms> first=<ms> gap=<ms> tries=<n> retry=<ms> alloc=<auto or 0x<addr>> seeds=<seed 0>,<other seeds> seedack=<on/off>` | With `target status` and after `target timing` / `addr` / `seeds` / `seedack`: pairing pauses and tries, network address given to the controller, key seed addressing (`long`, `long-own` or `short`) and acknowledgement request |
+| `# target timing rsp=<ms> first=<ms> gap=<ms> tries=<n> retry=<ms> alloc=<auto or 0x<addr>> seeds=<seed 0>,<other seeds> seedack=<on/off> seedhop=<on/off> power=<default or dBm>` | With `target status` and after `target timing` / `addr` / `seeds` / `seedack` / `seedhop` / `power`: pairing pauses and tries, network address given to the controller, key seed addressing (`long`, `long-own` or `short`), acknowledgement request, channel hopping and transmit power |
+| `# target channel=<n> seed=<i>` | With `target seedhop on`: key seed `i` was acknowledged on channel `n`, which is now the own channel |
 | `# target round end requests=<n>` | The controller sent no discovery request for 3 s after `n` of them: one discovery round (one press of its pairing key) is over |
 | `# target sweep step=<i> of=<n> name=<variant>` | Sweep: variant `i` (0-based) of `n` is active, pairing is open; also listed by `target status` |
 | `# target sweep hit step=<i> name=<variant>` | Sweep: a pair request arrived while variant `i` was active; the sweep stops and pairing continues |
@@ -87,6 +88,8 @@ them; on air they are little endian.
 | `target addr <own hex> [<allocated hex> \| auto]` | Own network (short) address (default 0x0000) and the address the pair response allocates to the controller (`auto`: 0x0001 + table slot) |
 | `target seeds <seed 0> [<other seeds>]` | How key seeds are addressed, each `long` (the controller's long address on its PAN from the pair request, default; 0xffff for the Horizon remote), `long-own` (its long address on the own PAN) or `short` (the allocated short address on the own PAN). One value applies to all seeds |
 | `target seedack on \| off` | `off` sends key seeds without acknowledgement request, each once (retried only if the channel is busy), with the `target timing` gap in between (default `on`: acknowledged, retried) |
+| `target seedhop on \| off` | `on`: retry an unacknowledged key seed on the next of channels 15, 20, 25; the channel that acknowledges becomes the own channel (default `off`) |
+| `target power <dBm> \| default` | Transmit power (-40 to 8 dBm, clamped by the driver) for pair response and key seeds; afterwards back to 0 dBm. `default` leaves the power alone |
 | `target profiles <hex bytes> \| auto` | Announced profile IDs, e.g. `0201` for ZID + ZRC 1.0; `auto` mirrors the controller's |
 
 The radio always runs in promiscuous mode, so all frames are reported in

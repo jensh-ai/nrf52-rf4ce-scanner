@@ -268,5 +268,14 @@ settles part of this:
   the round.
 - The pair response's NWK frame control must carry the **channel
   designator of the target's base channel** (3.3.4.1; 1 for channel 15).
-  Firmware up to 1.3.4 sent 0 ("not specified"). 1.3.5 sets it. Whether
-  this is what made the remote leave after seed 0 is **unverified**.
+  Firmware up to 1.3.4 sent 0 ("not specified"). 1.3.5 sets it.
+
+With 1.3.5 (designator 1 in the pair response, NWK frame control 0x6a):
+no change, seed 0 acknowledged, seed 1 not. Seed 1 retried 100 times
+20 ms apart: not one acknowledgement in 2.5 s, no frame from the remote on
+channel 15 until its broadcast at the end of the round. After seed 0 the
+remote cannot be reached on channel 15 for its whole seed timeout. Open
+(**unverified**): it changes channel, or it rejects seed 0 (full transmit
+power instead of nwkcMaxSecCmdTxPower? a vendor specific procedure of the
+original box?) and only waits for the timeout. 1.3.6 adds `target seedhop`
+(retries on channels 15, 20, 25) and `target power`.

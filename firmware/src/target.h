@@ -47,7 +47,12 @@ struct target_timing {
 	uint8_t seed_addr0;	/* TARGET_SEEDS_*: how key seed 0 is addressed */
 	uint8_t seed_addr;	/* TARGET_SEEDS_*: how the other key seeds are */
 	bool seed_noack;	/* send key seeds without acknowledgement request */
+	bool seed_hop;		/* retry an unacknowledged seed on channels 15/20/25 */
+	int8_t power;		/* dBm for pair response and seeds, TARGET_POWER_DEFAULT: unchanged */
 };
+
+#define TARGET_POWER_DEFAULT	127
+#define TARGET_POWER_NORMAL	0	/* the driver's default, restored afterwards */
 
 /* Key seed addressing: destination mode and destination PAN. */
 #define TARGET_SEEDS_LONG	0	/* long, controller's PAN (from the pair request) */

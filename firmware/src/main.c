@@ -19,7 +19,7 @@
 #include "target.h"
 #include "usb_serial.h"
 
-#define VERSION		"1.3.5"
+#define VERSION		"1.3.6"
 #define DEFAULT_DWELL_MS	300
 #define DEFAULT_TARGET_CHANNEL	15
 #define DEFAULT_PAIR_SECONDS	60
@@ -308,19 +308,44 @@ static void handle_seeds(char *arg, char *rest)
 	target_report();
 }
 
-/* target seedack on|off: acknowledgement request on key seeds */
-static void handle_seedack(const char *arg)
+/* target seedack|seedhop on|off */
+static void handle_seed_flag(const char *sub, const char *arg)
 {
 	struct target_timing tm;
+	bool on;
 
 	if (!arg || (strcmp(arg, "on") && strcmp(arg, "off"))) {
-		reply("# error target seedack on | off");
+		reply("# error target %s on | off", sub);
+		return;
+	}
+	on = !strcmp(arg, "on");
+	target_get_timing(&tm);
+	if (!strcmp(sub, "seedack"))
+		tm.seed_noack = !on;
+	else
+		tm.seed_hop = on;
+	target_set_timing(&tm);
+	reply("# ok target %s %s", sub, arg);
+	target_report();
+}
+
+/* target power <dBm> | default: transmit power for pair response and seeds */
+static void handle_power(const char *arg)
+{
+	struct target_timing tm;
+	char *end;
+	long dbm = 0;
+
+	if (arg && strcmp(arg, "default"))
+		dbm = strtol(arg, &end, 10);
+	if (!arg || (strcmp(arg, "default") && (*end || dbm < -40 || dbm > 8))) {
+		reply("# error target power <-40..8 dBm> | default");
 		return;
 	}
 	target_get_timing(&tm);
-	tm.seed_noack = !strcmp(arg, "off");
+	tm.power = strcmp(arg, "default") ? (int8_t)dbm : TARGET_POWER_DEFAULT;
 	target_set_timing(&tm);
-	reply("# ok target seedack %s", arg);
+	reply("# ok target power %s", arg);
 	target_report();
 }
 
@@ -388,8 +413,10 @@ static void handle_target(const char *sub, char *rest)
 		handle_addr(arg, rest);
 	} else if (!strcmp(sub, "seeds")) {
 		handle_seeds(arg, rest);
-	} else if (!strcmp(sub, "seedack")) {
-		handle_seedack(arg);
+	} else if (!strcmp(sub, "seedack") || !strcmp(sub, "seedhop")) {
+		handle_seed_flag(sub, arg);
+	} else if (!strcmp(sub, "power")) {
+		handle_power(arg);
 	} else if (handle_override(sub, arg, rest)) {
 		return;
 	} else {
@@ -451,7 +478,7 @@ static void handle_command(char *line)
 			"target on [channel] | off | pair [seconds] | sweep [start] | sweep off | forget | status | "
 			"vendor <id> [string] | user <text> | userhex <hex> | caps <hex> | devtype <hex> | "
 			"profiles <hex> (each also: auto) | timing <rsp> <first> <gap> [tries] [retry] | "
-			"addr <own> [alloc|auto] | seeds <seed0> [<rest>] | seedack on|off");
+			"addr <own> [alloc|auto] | seeds <seed0> [<rest>] | seedack|seedhop on|off | power <dBm>|default");
 	} else {
 		reply("# error unknown command %s", cmd);
 	}

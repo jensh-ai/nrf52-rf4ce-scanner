@@ -73,10 +73,12 @@ test('sweep lines', () => {
 });
 
 test('timing line', () => {
-	const tm = parseLine('# target timing rsp=0 first=100 gap=20 tries=16 retry=10 alloc=auto seeds=long,short seedack=off');
+	const tm = parseLine('# target timing rsp=0 first=100 gap=20 tries=16 retry=10 alloc=auto seeds=long,short seedack=off seedhop=on power=-15');
+	assert.equal(tm.target.fields.power, '-15');
 	assert.equal(tm.target.fields.seeds, 'long,short');
 	assert.equal(tm.target.fields.seedack, 'off');
 	assert.equal(tm.target.event, 'timing');
 	assert.equal(tm.target.fields.first, '100');
 	assert.equal(tm.target.fields.alloc, 'auto');
+	assert.equal(parseLine('# target channel=20 seed=1').target.fields.channel, '20');
 });

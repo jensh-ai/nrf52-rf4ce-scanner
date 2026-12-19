@@ -44,6 +44,7 @@ void usb_serial_printf(const char *fmt, ...)
 int radio_set_channel(uint8_t channel) { (void)channel; return 0; }
 int radio_set_identity(uint16_t pan, uint16_t s, const uint8_t ieee[8], bool ack) { (void)pan; (void)s; (void)ieee; (void)ack; return 0; }
 int radio_tx(const uint8_t *psdu, size_t len) { (void)psdu; (void)len; return 0; }
+int radio_set_tx_power(int16_t dbm) { (void)dbm; return 0; }
 
 int main(void)
 {

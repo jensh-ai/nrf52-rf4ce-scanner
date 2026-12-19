@@ -49,6 +49,8 @@ int radio_set_identity(uint16_t pan, uint16_t short_addr, const uint8_t ieee[8],
  * acknowledgement, returns 0 only when one was received (-ENOMSG if not).
  */
 int radio_tx(const uint8_t *psdu, size_t len);
+/* Transmit power in dBm (the driver clamps it to what the chip supports). */
+int radio_set_tx_power(int16_t dbm);
 int radio_get_frame(struct rx_frame *frame, k_timeout_t timeout);
 
 #endif /* RADIO_H */

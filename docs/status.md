@@ -10,7 +10,7 @@ Pair the Horizon remote (Samsung KWR153703, made by UEI as URC184210,
 GreenPeak radio, profiles ZID + ZRC 1.0) with the scanner in box mode, since
 the original Horizon box is not available, and then read its key presses.
 
-## State (firmware 1.3.5)
+## State (firmware 1.3.6)
 
 - Sniffing works on real hardware: discovery requests, the remote's vendor
   broadcasts and its secured data frames to the old box are received.
@@ -24,7 +24,8 @@ the original Horizon box is not available, and then read its key presses.
 - Firmware 1.3.1 retries pair response and key seeds up to 16 times with
   10 ms pauses and prints `# tx` lines in full; 1.3.2 adds `target timing`
   and `target addr`, 1.3.3 `target seeds`, 1.3.4 per-seed addressing and `target seedack`, 1.3.5 the channel
-  designator in the pair response. Pairing failed after seed 0 up to 1.3.4.
+  designator in the pair response, 1.3.6 `target seedhop` and `target
+  power`. Pairing fails after seed 0 up to 1.3.5.
 - Key seeds, ping verification and decryption are only tested on the host
   (`test/firmware.test.js`).
 - Without a power cycle after flashing the radio may hang (`received=0`,
@@ -40,14 +41,14 @@ the original Horizon box is not available, and then read its key presses.
 
 ## Next step
 
-Firmware 1.3.5 sets the channel designator in the pair response, as the
-specification requires (`docs/protocols/rf4ce.md`). Test with default
-settings (`target seeds long`, `target seedack on`, `target timing 0 0 0`)
-and `target sweep 6`, one press of the pairing key. Expect
-`# target paired ... verified=0`, then `verified=1` after the remote's
-ping. If seed 1 still fails: transmit power for seeds (spec: at most
-nwkcMaxSecCmdTxPower), report received ACK frames, other channels.
-Afterwards find out whether any user string works or only the model name.
+Firmware 1.3.6. Up to 1.3.5 the remote acknowledges the pair response and
+key seed 0 and then cannot be reached on channel 15 until its seed timeout
+(`docs/protocols/rf4ce.md`). Try, each with `target sweep 6` and one press
+of the pairing key: `target seedhop on` (watch for `# target channel=`),
+then `target power -15` (and lower). Expect `# target paired ...
+verified=0`, then `verified=1` after the remote's ping. Without success: a
+capture of the original box pairing would be needed, or try the other
+sweep variants that make the remote send a pair request.
 
 ## Working setup
 

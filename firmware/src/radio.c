@@ -116,6 +116,16 @@ int radio_set_channel(uint8_t channel)
 	return err;
 }
 
+int radio_set_tx_power(int16_t dbm)
+{
+	int err;
+
+	k_mutex_lock(&lock, K_FOREVER);
+	err = api->set_txpower(dev, dbm);
+	k_mutex_unlock(&lock);
+	return err;
+}
+
 int radio_scan(uint32_t dwell)
 {
 	int err;

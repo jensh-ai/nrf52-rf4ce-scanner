@@ -364,6 +364,38 @@ static int send_cmd_retry(const struct mac_addr *dst, uint8_t fcf_extra,
 	return err;
 }
 
+/*
+ * Send a key seed with acknowledgement. With seed_hop, a retry goes out on
+ * the next of channels 15, 20 and 25; the channel that gets an
+ * acknowledgement becomes the own channel.
+ */
+static int send_seed(const struct mac_addr *dst, const uint8_t *body, size_t len, int seq)
+{
+	static const uint8_t hop[] = { 15, 20, 25 };
+	uint8_t ch = t.channel;
+	int err = -EIO;
+
+	for (int try = 0; try < MAX(t.tm.tries, 1); try++) {
+		if (try) {
+			k_msleep(t.tm.retry_ms);
+			if (t.tm.seed_hop) {
+				ch = hop[try % ARRAY_SIZE(hop)];
+				radio_set_channel(ch);
+			}
+		}
+		err = send_nwk_ar(dst, NWK_CMD, -1, body, len, NULL, true);
+		if (!err)
+			break;
+	}
+	if (!err && ch != t.channel) {
+		t.channel = ch;
+		usb_serial_printf("# target channel=%u seed=%d", ch, seq);
+	} else if (ch != t.channel) {
+		radio_set_channel(t.channel);
+	}
+	return err;
+}
+
 /* NWK channel designator (frame control bits 6-7) for the own channel. */
 static uint8_t channel_designator(void)
 {
@@ -461,7 +493,10 @@ static int send_key_seeds(struct pair *p, uint8_t count)
 		/* Same content on every try: the remote may have got a seed whose ACK was lost. */
 		sys_rand_get(body + 2, KEY_SEED_LEN);
 		dst = seed_dst(p, seq ? t.tm.seed_addr : t.tm.seed_addr0);
-		err = send_cmd_retry(&dst, 0, body, sizeof(body), !t.tm.seed_noack);
+		if (t.tm.seed_noack)
+			err = send_cmd_retry(&dst, 0, body, sizeof(body), false);
+		else
+			err = send_seed(&dst, body, sizeof(body), seq);
 		if (err)
 			return err;
 		for (int i = 0; i < KEY_SEED_LEN; i++)
@@ -524,21 +559,23 @@ static void handle_pair_request(const struct mac_frame *f, const uint8_t *body, 
 
 	dst = long_dst(f->src.ieee, f->src.pan);
 	k_msleep(t.tm.rsp_ms);
+	if (t.tm.power != TARGET_POWER_DEFAULT)
+		radio_set_tx_power(t.tm.power);
 	/* The pair response names the target's base channel (spec 3.3.4.1). */
 	err = send_cmd_retry(&dst, channel_designator(), rsp, n, true);
-	if (err) {
+	if (err)
 		usb_serial_printf("# target pair response not acknowledged: %d", err);
-		p->used = false;
-		return;
-	}
-	if (p->secured) {
+	if (!err && p->secured) {
 		/* Key exchange transfer count n means n + 1 seeds. */
 		err = send_key_seeds(p, body[3 + used] + 1);
-		if (err) {
+		if (err)
 			usb_serial_printf("# target key seeds failed: %d", err);
-			p->used = false;
-			return;
-		}
+	}
+	if (t.tm.power != TARGET_POWER_DEFAULT)
+		radio_set_tx_power(TARGET_POWER_NORMAL);
+	if (err) {
+		p->used = false;
+		return;
 	}
 	report_pair(p);
 }
@@ -782,6 +819,7 @@ void target_report(void)
 	char dev[8] = "auto";
 	char prof[2 * 7 + 1] = "auto";
 	char alloc[8] = "auto";
+	char power[8] = "default";
 
 	if (o->has_vendor) {
 		memcpy(vstr, o->vendor_str, 7);
@@ -800,10 +838,13 @@ void target_report(void)
 		vendor, caps, dev, prof, o->has_user ? user : "-");
 	if (t.tm.alloc_addr)
 		snprintk(alloc, sizeof(alloc), "0x%04x", t.tm.alloc_addr);
-	usb_serial_printf("# target timing rsp=%u first=%u gap=%u tries=%u retry=%u alloc=%s seeds=%s,%s seedack=%s",
+	if (t.tm.power != TARGET_POWER_DEFAULT)
+		snprintk(power, sizeof(power), "%d", t.tm.power);
+	usb_serial_printf("# target timing rsp=%u first=%u gap=%u tries=%u retry=%u alloc=%s seeds=%s,%s seedack=%s seedhop=%s power=%s",
 		t.tm.rsp_ms, t.tm.first_ms, t.tm.gap_ms, t.tm.tries, t.tm.retry_ms, alloc,
 		target_seed_names[t.tm.seed_addr0 % TARGET_SEEDS_NUM],
-		target_seed_names[t.tm.seed_addr % TARGET_SEEDS_NUM], t.tm.seed_noack ? "off" : "on");
+		target_seed_names[t.tm.seed_addr % TARGET_SEEDS_NUM], t.tm.seed_noack ? "off" : "on",
+		t.tm.seed_hop ? "on" : "off", power);
 	if (t.sweep)
 		usb_serial_printf("# target sweep step=%u of=%u name=%s", t.sweep_step,
 			(unsigned int)NUM_VARIANTS, variants[t.sweep_step].name);
@@ -828,6 +869,7 @@ void target_init(void)
 	t.short_addr = 0x0000;
 	t.tm.tries = DEFAULT_TRIES;
 	t.tm.retry_ms = DEFAULT_RETRY_MS;
+	t.tm.power = TARGET_POWER_DEFAULT;
 	sys_rand_get(&t.tx_counter, sizeof(t.tx_counter));
 	t.tx_counter &= 0x00ffffff;
 }
