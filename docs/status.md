@@ -26,8 +26,11 @@ the original Horizon box is not available, and then read its key presses.
   and `target addr`, 1.3.3 `target seeds`. Pairing still fails after seed 0.
 - Key seeds, ping verification and decryption are only tested on the host
   (`test/firmware.test.js`).
-- After flashing 1.3.0 the radio once received nothing (`received=0`,
-  channel stuck while scanning) until a reset; check reception first.
+- Without a power cycle after flashing the radio may hang (`received=0`,
+  the channel stays put while scanning), even with `hfxo.c`: seen after
+  flashing 1.3.0 and 1.3.3, not after 1.3.1 and 1.3.2. A reset or power
+  cycle fixes it. Check reception (channel changes, frames on key presses)
+  before every test.
 - The first command after opening the port is rejected with
   `# error unknown command #` (stray bytes on open?); send a harmless one
   first.
@@ -46,7 +49,8 @@ the model name.
 
 ## Working setup
 
-- The user flashes new firmware himself (UF2 copy). A session in a container
+- The user flashes new firmware (UF2 copy), then power-cycles or resets
+  the board (see the radio hang above). A session in a container
   gets the running scanner as `/dev/ttyACM0` via `podman --device`; the
   container must be restarted after each flash or reset.
 - From the container never send `bootloader` and never open the port at
