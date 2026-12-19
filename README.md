@@ -29,6 +29,8 @@ remote keys are mapped: arrows, OK → Enter, Exit → Escape, digits, colour
 keys → F1–F4, power, volume, mute and transport keys as media keys. The full
 mapping is in `docs/protocol.md`.
 
+## Repository layout
+
 - **firmware/** – Zephyr application for the nice!nano: 802.15.4 radio in
   promiscuous raw mode, channel scan, one text line per frame over USB
   (CDC ACM and WebUSB); **box mode** in which it plays the receiver (RF4CE
