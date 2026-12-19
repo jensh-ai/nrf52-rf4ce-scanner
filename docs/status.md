@@ -39,7 +39,9 @@ codes), volume as a UEI vendor notice. Details in
   with the remote (keys, modifier byte, colour keys).
 - Firmware 1.5.0 stores box mode, channel, overrides and the pairing table
   in flash (`firmware/src/store.c`, settings key `rf4ce/target`) and
-  restarts box mode at boot. **Unverified** on hardware.
+  restarts box mode at boot. Tested 2026-12-19: pairing with `target
+  preset horizon` was saved (`# target saved pairs=1 on=1`); the restore
+  after a reset is not yet checked.
 - Key seeds, ping verification and decryption are only tested on the host
   (`test/firmware.test.js`).
 - Without a power cycle after flashing the radio may hang (`received=0`,
@@ -55,8 +57,8 @@ codes), volume as a UEI vendor notice. Details in
 
 ## Next step
 
-- Test firmware 1.5.0: pair with `target preset horizon`, wait for
-  `# target saved pairs=1 on=1`, reset, and check that `target status`
+- Finish the 1.5.0 test: the scanner holds a saved pairing with the
+  Horizon remote (short 0x0001, PAN 0x496d, channel 15). After a reset check that `target status`
   shows box mode and the pairing and that keys arrive as `# target data`
   without pairing again.
 - Forward keys as a USB HID keyboard (CDC + HID composite); BLE HID would
@@ -70,6 +72,11 @@ codes), volume as a UEI vendor notice. Details in
   the board (see the radio hang above). A session in a container
   gets the running scanner as `/dev/ttyACM0` via `podman --device`; the
   container must be restarted after each flash or reset.
+- Serial access from the session: `scripts/serial/term.py /dev/ttyACM0
+  log.txt cmd.fifo` in the background (scratchpad), commands via `echo
+  "<cmd>" > cmd.fifo`, events via `tail -n0 -F log.txt | python3 -u
+  scripts/serial/mon.py`. The user wants a one-line note per command,
+  discovery start and round end.
 - From the container never send `bootloader` and never open the port at
   1200 baud: both reboot the board out of the container's reach.
 - The user does not build additional hardware: no GPIO key presser, no IR

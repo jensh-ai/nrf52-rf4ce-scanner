@@ -16,6 +16,7 @@ and a browser frontend served by GitHub Pages.
 - `docs/status.md` current state, next steps and the working setup: read it
   first when picking up the work
 - `containers/zephyr-nrf52` generic build image, `scripts/build.sh` build/flash
+- `scripts/serial/` serial bridge and event filter for live tests from a session
 
 ## Rules
 
