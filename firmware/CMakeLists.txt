@@ -16,4 +16,6 @@ target_sources(app PRIVATE
 	src/target.c
 	src/hfxo.c
 	src/store.c
+	src/keys.c
+	src/hid.c
 )

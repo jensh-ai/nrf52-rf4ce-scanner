@@ -61,6 +61,13 @@ test('target mode lines', () => {
 	assert.equal(state.target.fields.pairing, '42');
 });
 
+test('hid lines', () => {
+	const sent = parseLine('# hid report=012000140000000000 err=0');
+	assert.deepEqual(Array.from(sent.hid.report), [1, 0x20, 0, 0x14, 0, 0, 0, 0, 0]);
+	assert.equal(sent.hid.err, 0);
+	assert.deepEqual(parseLine('# hid enabled=0').hid, { enabled: 0 });
+});
+
 test('sweep lines', () => {
 	const step = parseLine('# target sweep step=2 of=11 name=zid-only');
 	assert.equal(step.target.event, 'sweep');

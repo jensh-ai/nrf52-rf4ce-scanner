@@ -7,6 +7,7 @@
  *   ovr              fixed response overrides (Samsung, user string, caps 0x0f)
  *   time <ms>        set the uptime, then run target_poll()
  *   sweep <start>    target_sweep()
+ * HID reports from keys.c are printed as "hid <hex>".
  * Everything the firmware prints (and every transmitted frame as "# tx")
  * goes to stdout.
  */
@@ -45,6 +46,15 @@ int radio_set_channel(uint8_t channel) { (void)channel; return 0; }
 int radio_set_identity(uint16_t pan, uint16_t s, const uint8_t ieee[8], bool ack) { (void)pan; (void)s; (void)ieee; (void)ack; return 0; }
 int radio_tx(const uint8_t *psdu, size_t len) { (void)psdu; (void)len; return 0; }
 int radio_set_tx_power(int16_t dbm) { (void)dbm; return 0; }
+
+/* hid.c is not part of the harness: reports are printed. */
+void hid_send(const uint8_t *report, size_t len)
+{
+	printf("hid ");
+	for (size_t i = 0; i < len; i++)
+		printf("%02x", report[i]);
+	printf("\n");
+}
 
 /* store.c is not part of the harness: "save" prints the exported state. */
 static struct target_saved saved;

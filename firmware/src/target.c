@@ -23,6 +23,7 @@
 
 #include "ccm.h"
 #include "mac.h"
+#include "keys.h"
 #include "target.h"
 #include "usb_serial.h"
 
@@ -599,6 +600,8 @@ static void report_data(const struct pair *p, const uint8_t *nwk, const uint8_t 
 	hex_text(body, len, text);
 	usb_serial_printf("# target data short=0x%04x type=%u profile=0x%02x counter=%u payload=%s secured=%u%s",
 		p->short_addr, type, nwk[5], sys_get_le32(nwk + 1), text, secured, vendor);
+	if (type == NWK_DATA)
+		keys_data(nwk[5], body, len);
 }
 
 /* Unsecured data or vendor frame from a controller paired without security. */
@@ -751,6 +754,7 @@ void target_off(void)
 	radio_set_identity(t.pan, t.short_addr, t.ieee, false);
 	t.on = false;
 	t.pair_until = 0;
+	keys_reset();
 	target_state_changed();
 }
 
@@ -795,6 +799,7 @@ void target_sweep_stop(void)
 
 void target_poll(void)
 {
+	keys_poll();
 	if (!t.on || !t.round_requests || k_uptime_get() - t.last_discovery < ROUND_GAP_MS)
 		return;
 

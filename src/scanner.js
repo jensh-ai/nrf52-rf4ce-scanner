@@ -39,6 +39,13 @@ export function parseLine(line) {
 			// Frame sent by the firmware in target mode: "tx <hex> err=<n>"
 			const [, hexText, err] = text.split(' ');
 			reply.tx = { psdu: fromHex(hexText), err: Number(err?.split('=')[1]) };
+		} else if (text.startsWith('hid ')) {
+			// "hid report=<hex> err=<n>" (report sent) or "hid enabled=<0/1>"
+			reply.hid = {};
+			for (const w of text.slice(4).split(' ')) {
+				const [k, v] = w.split('=');
+				reply.hid[k] = k === 'report' ? fromHex(v) : Number(v);
+			}
 		} else if (text.startsWith('target ')) {
 			// "target <event> key=value ..." or "target on=1 channel=15 ..."
 			const words = text.slice(7).split(' ');

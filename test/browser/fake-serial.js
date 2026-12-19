@@ -43,6 +43,8 @@
 				emit(`# target on=${window.__fakeTargetOn ? 1 : 0} channel=20 pan=0x1a2b short=0x0000 ieee=f4:ce:36:c3:11:22:33:44 pairing=0`);
 				emit('# target timing rsp=0 first=0 gap=0 tries=16 retry=10 alloc=auto seeds=long,long seedack=on seedhop=off power=default');
 			}
+		} else if (name === 'hid') {
+			emit(`# hid enabled=${arg === 'off' ? 0 : 1}`);
 		} else if (name === 'status') {
 			emit(`# status channel=${channel} scan=${scan} running=1 received=0 dropped=0 overflow=0`);
 		} else {

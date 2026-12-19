@@ -19,7 +19,7 @@ Keyboard side arrives as ZID (HID usages), front keys as ZRC 1.0 (CEC
 codes), volume as a UEI vendor notice. Details in
 `docs/protocols/rf4ce.md`. Secured pairing still fails after key seed 0.
 
-## State (firmware 1.5.0)
+## State (firmware 1.6.0)
 
 - Sniffing works on real hardware: discovery requests, the remote's vendor
   broadcasts and its secured data frames to the old box are received.
@@ -42,6 +42,10 @@ codes), volume as a UEI vendor notice. Details in
   restarts box mode at boot. Verified 2026-12-19: after pairing with
   `target preset horizon` and a reset, box mode, preset and pairing were
   back without a command and key presses arrived as `# target data`.
+- Firmware 1.6.0 adds a USB HID keyboard and consumer control next to the
+  serial port and forwards the remote's keys (`firmware/src/keys.c`,
+  `hid.c`, command `hid on|off`). Host-tested only, **unverified** on
+  hardware.
 - Key seeds, ping verification and decryption are only tested on the host
   (`test/firmware.test.js`).
 - Without a power cycle after flashing the radio may hang (`received=0`,
@@ -57,8 +61,12 @@ codes), volume as a UEI vendor notice. Details in
 
 ## Next step
 
-- Forward keys as a USB HID keyboard (CDC + HID composite); BLE HID would
-  need the nRF Connect SDK (MPSL) for concurrent 802.15.4 and BLE.
+- Test 1.6.0: after flashing the board enumerates as CDC + HID; the
+  restored pairing should type on the host (e.g. `evtest` or a text field)
+  and print `# hid report=... err=0`. Check the ZRC mapping (arrows, OK,
+  digits, colours) and whether stuck keys occur.
+- BLE HID instead of USB would need the nRF Connect SDK (MPSL) for
+  concurrent 802.15.4 and BLE.
 - Decode the UEI vendor frames further; optional: why secured pairing stops
   after key seed 0.
 

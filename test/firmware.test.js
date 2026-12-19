@@ -137,6 +137,35 @@ test('unsecured pairing reports plain data and vendor frames', { skip: !built &&
 	assert.match(data[1], /type=3 profile=0x01 counter=8 payload=0428004101 secured=0 vendor=0x10ef$/);
 });
 
+test('key frames become USB HID reports', { skip: !built && 'gcc or OpenSSL headers missing' }, async () => {
+	const status = run(['on 15', 'status']).find((l) => l.startsWith('# target on='));
+	const target = parseEui64(/ieee=([0-9a-f:]+)/.exec(status)[1]);
+	const pan = Number(/pan=(0x[0-9a-f]+)/.exec(status)[1]);
+	const pair = macData(CONTROLLER, target, pairRequest(36), { pan });
+	let counter = 10;
+	const frame = (profile, hex) => `rx ${toHex(macData(0x0001, 0x0000,
+		concatBytes([nwkHeader({ type: 1, counter: counter++, profile }), fromHex(hex)]), { pan }))}`;
+	const out = run(['on 15', 'pair 60', 'horizon', `rx ${toHex(discoveryRequest())}`, `rx ${toHex(pair)}`,
+		frame(2, '05010220140000000000'),	// Shift+Q
+		frame(1, '0121'), frame(1, '0221'),	// 1 held with Shift+Q
+		frame(2, '05010200000000000000'),	// Q released
+		frame(1, '0321'),			// 1 released
+		frame(1, '0141'), frame(1, '0341'),	// Volume up
+		frame(1, '01ff'),			// unknown CEC code: nothing
+		frame(1, '0172'), 'time 1400', 'time 1600',	// red, release frame lost
+	]);
+	assert.deepEqual(out.filter((l) => l.startsWith('hid ')), [
+		'hid 012000140000000000',
+		'hid 012000141e00000000',
+		'hid 0100001e0000000000',
+		'hid 010000000000000000',
+		'hid 02e900',
+		'hid 020000',
+		'hid 0100003b0000000000',
+		'hid 010000000000000000',
+	]);
+});
+
 test('saved state restores box mode, overrides and pairing', { skip: !built && 'gcc or OpenSSL headers missing' }, async () => {
 	const status = run(['on 20', 'status']).find((l) => l.startsWith('# target on='));
 	const target = parseEui64(/ieee=([0-9a-f:]+)/.exec(status)[1]);

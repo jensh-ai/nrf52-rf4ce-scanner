@@ -60,6 +60,13 @@ Lines starting with `# `:
 | `# error target save: <err>` | Writing the state to flash failed |
 | `# tx <hex> err=<err>` | Every frame the firmware sends (PSDU without FCS); `err` 0 = sent and, where requested, acknowledged; -35 (`-ENOMSG` in Zephyr) = no acknowledgement |
 
+### USB keyboard (hid)
+
+| Line | When |
+|---|---|
+| `# hid report=<hex> err=<err>` | A HID report was handed to USB: report ID 1 = keyboard (`01 <modifiers> 00 <6 usages>`), 2 = consumer control (`02 <usage LE16>`); `err` 0 = queued for the host, -11 (`-EAGAIN`) = USB not configured or suspended |
+| `# hid enabled=<0/1>` | Reply to `hid`, `hid on`, `hid off` |
+
 EUI-64 addresses are written MSB first (`f4:ce:36:…`), as Wireshark shows
 them; on air they are little endian.
 
@@ -74,6 +81,7 @@ them; on air they are little endian.
 | `version` | Report the firmware version |
 | `bootloader` | Reboot into the UF2 bootloader |
 | `help` | List the commands |
+| `hid [on \| off]` | Forward key presses of paired remotes to the USB keyboard (default on, not saved); `off` releases every held key first |
 | `target on [channel]` | Box mode: fixed channel (default 15, or the current fixed channel), own PAN/short/long address as filter, automatic acknowledgements on |
 | `target pair [seconds]` | Answer discovery and pair requests for this long (default 60) |
 | `target off` | Back to a pure sniffer (no acknowledgements, no transmissions) |
@@ -94,6 +102,16 @@ them; on air they are little endian.
 | `target power <dBm> \| default` | Transmit power (-40 to 8 dBm, clamped by the driver) for pair response and key seeds; afterwards back to 0 dBm. `default` leaves the power alone |
 | `target preset horizon \| none` | Response overrides for a known remote: `horizon` = user string `SMT-G7400`, node capabilities 0x03 (the Horizon remote then pairs without security); `none` clears all overrides |
 | `target profiles <hex bytes> \| auto` | Announced profile IDs, e.g. `0201` for ZID + ZRC 1.0; `auto` mirrors the controller's |
+
+Since firmware 1.6.0 the scanner is a USB composite device: the CDC ACM
+serial port for this protocol plus a HID keyboard and consumer control.
+Data frames from paired remotes become HID reports (`firmware/src/keys.c`):
+ZID keyboard reports are forwarded as they are, ZRC 1.0 keys (HDMI-CEC
+codes) are mapped: arrows, Select/OK/Enter → Enter, Exit → Escape, digits,
+Channel up/down → Page Up/Down, colour keys F1–F4 → F1–F4 as keyboard keys;
+Power, volume, mute and transport keys as consumer controls; Root menu →
+AC Home. A ZRC key is released after 500 ms without repeat. Vendor frames
+(the UEI notices) are not forwarded.
 
 The radio always runs in promiscuous mode, so all frames are reported in
 both modes. Outside box mode automatic acknowledgements are off and the

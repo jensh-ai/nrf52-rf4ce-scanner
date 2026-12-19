@@ -14,13 +14,14 @@
 #include <zephyr/sys/reboot.h>
 #include <hal/nrf_power.h>
 
+#include "hid.h"
 #include "led.h"
 #include "radio.h"
 #include "store.h"
 #include "target.h"
 #include "usb_serial.h"
 
-#define VERSION		"1.5.0"
+#define VERSION		"1.6.0"
 #define DEFAULT_DWELL_MS	300
 #define DEFAULT_TARGET_CHANNEL	15
 #define DEFAULT_PAIR_SECONDS	60
@@ -372,6 +373,18 @@ static void handle_power(const char *arg)
 	target_report();
 }
 
+/* "hid on|off": forward keys of paired remotes as USB keyboard. */
+static void handle_hid(const char *arg)
+{
+	if (arg && (!strcmp(arg, "on") || !strcmp(arg, "off"))) {
+		hid_set_enabled(!strcmp(arg, "on"));
+	} else if (arg) {
+		reply("# error hid: on or off");
+		return;
+	}
+	reply("# hid enabled=%u", hid_is_enabled());
+}
+
 static void handle_target(const char *sub, char *rest)
 {
 	char *arg = next_word(&rest);
@@ -491,6 +504,8 @@ static void handle_command(char *line)
 	} else if (!strcmp(cmd, "stop")) {
 		err = radio_stop();
 		reply(err ? "# error stop: %d" : "# ok stop", err);
+	} else if (!strcmp(cmd, "hid")) {
+		handle_hid(arg);
 	} else if (!strcmp(cmd, "status")) {
 		report_status();
 	} else if (!strcmp(cmd, "version")) {
@@ -500,7 +515,7 @@ static void handle_command(char *line)
 		enter_bootloader();
 	} else if (!strcmp(cmd, "help")) {
 		reply("# commands: channel <11-26>, scan [dwell_ms], start, stop, status, version, bootloader, "
-			"target on [channel] | off | pair [seconds] | sweep [start] | sweep off | forget | status | "
+			"hid [on|off], target on [channel] | off | pair [seconds] | sweep [start] | sweep off | forget | status | "
 			"vendor <id> [string] | user <text> | userhex <hex> | caps <hex> | devtype <hex> | "
 			"profiles <hex> (each also: auto) | timing <rsp> <first> <gap> [tries] [retry] | "
 			"addr <own> [alloc|auto] | seeds <seed0> [<rest>] | seedack|seedhop on|off | power <dBm>|default | preset horizon|none");
@@ -518,6 +533,9 @@ int main(void)
 
 	led_init();
 	target_init();
+	err = hid_init();
+	if (err)
+		return err;
 	err = usb_serial_init();
 	if (err)
 		return err;
@@ -533,6 +551,7 @@ int main(void)
 
 		target_poll();
 		store_poll();
+		hid_poll();
 		if (usb_serial_touch_1200())
 			enter_bootloader();
 
