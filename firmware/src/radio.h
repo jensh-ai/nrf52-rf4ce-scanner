@@ -39,6 +39,16 @@ int radio_set_channel(uint8_t channel);
 /* Hop over all channels (15, 20, 25 first), dwell_ms on each. */
 int radio_scan(uint32_t dwell_ms);
 void radio_get_status(struct radio_status *status);
+/*
+ * Own addresses for frame filtering and automatic acknowledgements. With
+ * ack false the radio never answers (pure sniffer).
+ */
+int radio_set_identity(uint16_t pan, uint16_t short_addr, const uint8_t ieee[8], bool ack);
+/*
+ * Send a frame (PSDU without FCS) with CSMA-CA. If the frame requests an
+ * acknowledgement, returns 0 only when one was received (-ENOMSG if not).
+ */
+int radio_tx(const uint8_t *psdu, size_t len);
 int radio_get_frame(struct rx_frame *frame, k_timeout_t timeout);
 
 #endif /* RADIO_H */

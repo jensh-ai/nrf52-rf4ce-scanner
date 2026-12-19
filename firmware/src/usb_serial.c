@@ -4,10 +4,12 @@
  */
 
 #include <errno.h>
+#include <stdarg.h>
 #include <string.h>
 #include <zephyr/drivers/uart.h>
 #include <zephyr/drivers/uart/cdc_acm.h>
 #include <zephyr/kernel.h>
+#include <zephyr/sys/printk.h>
 #include <zephyr/sys/ring_buffer.h>
 #include <zephyr/usb/usb_device.h>
 
@@ -90,6 +92,22 @@ bool usb_serial_write(const char *text, size_t len)
 	if (fits)
 		uart_irq_tx_enable(cdc);
 	return fits;
+}
+
+void usb_serial_printf(const char *fmt, ...)
+{
+	char line[192];
+	va_list ap;
+	int n;
+
+	va_start(ap, fmt);
+	n = vsnprintk(line, sizeof(line) - 1, fmt, ap);
+	va_end(ap);
+	if (n < 0)
+		return;
+	n = MIN(n, (int)sizeof(line) - 2);
+	line[n++] = '\n';
+	usb_serial_write(line, (size_t)n);
 }
 
 int usb_serial_read_line(char *buf, size_t size)

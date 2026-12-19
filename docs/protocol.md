@@ -38,6 +38,22 @@ Lines starting with `# `:
 | `# ok <command> [<argument>]` | Command accepted |
 | `# error <text>` | Command rejected |
 
+### Box mode (target)
+
+| Line | When |
+|---|---|
+| `# target on=<0/1> channel=<n> pan=0x<pan> short=0x<addr> ieee=<eui64> pairing=<s>` | On `target status` and `target on`: own addresses; `pairing` is the remaining pairing time in seconds |
+| `# target discovery from=<eui64> pan=0x<pan> vendor=0x<id> security=<0/1> profiles=<n> requested=0x<type> response=<err>` | A discovery request was answered; `response` 0 means the controller acknowledged the response |
+| `# target paired controller=<eui64> target=<eui64> short=0x<addr> pan=0x<pan> secured=<0/1> verified=<0/1> key=<hex or ->` | After the key seeds (`verified=0`) and again when the controller's first secured ping decrypted (`verified=1`). Also listed by `target status` |
+| `# target data short=0x<addr> type=<nwk type> profile=0x<id> counter=<n> payload=<hex>` | Decrypted payload of a secured frame from a paired controller. Repetitions (same or older frame counter) are dropped |
+| `# target mic error short=0x<addr> counter=<n>` | A secured frame did not authenticate with the pairing key |
+| `# target unpaired short=0x<addr>` | The controller sent an unpair request |
+| `# target pair response not acknowledged: <err>`, `# target key seeds failed: <err>` | Pairing aborted |
+| `# tx <hex> err=<err>` | Every frame the firmware sends (PSDU without FCS); `err` 0 = sent and, where requested, acknowledged; -42 (`-ENOMSG`) = no acknowledgement |
+
+EUI-64 addresses are written MSB first (`f4:ce:36:…`), as Wireshark shows
+them; on air they are little endian.
+
 ## Host → device
 
 | Command | Effect |
@@ -49,6 +65,12 @@ Lines starting with `# `:
 | `version` | Report the firmware version |
 | `bootloader` | Reboot into the UF2 bootloader |
 | `help` | List the commands |
+| `target on [channel]` | Box mode: fixed channel (default 15, or the current fixed channel), own PAN/short/long address as filter, automatic acknowledgements on |
+| `target pair [seconds]` | Answer discovery and pair requests for this long (default 60) |
+| `target off` | Back to a pure sniffer (no acknowledgements, no transmissions) |
+| `target forget` | Clear the pairing table (RAM only; it is also lost on reset) |
+| `target status` | Report state and pairing table |
 
-The radio runs in promiscuous mode with automatic acknowledgements switched
-off: the scanner never transmits.
+The radio always runs in promiscuous mode, so all frames are reported in
+both modes. Outside box mode automatic acknowledgements are off and the
+firmware never transmits.

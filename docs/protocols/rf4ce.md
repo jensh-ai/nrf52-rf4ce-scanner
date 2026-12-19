@@ -120,3 +120,28 @@ payload is shown raw.
 
 Shown as vendor, profile and raw payload — many set-top box remotes put
 their own key codes here.
+
+## Box mode: the scanner as target
+
+Without the original receiver, the firmware can play the target itself so a
+remote pairs with it (`target on`, `target pair`). It follows the standard
+push-button pairing of ZRC 1.0 and mirrors what the controller asks for:
+
+| Step | Frame | Firmware |
+|---|---|---|
+| 1 | Discovery request (controller → broadcast, long source address) | Answers with a discovery response: node capabilities target + mains powered (+ security if the controller has it), the controller's own vendor ID and vendor string, one device type (the requested one, set-top box for "all"), the controller's profile list |
+| 2 | Pair request (controller → target's long address) | Pair response: success, allocated short address 0x0001…, own short address 0x0000 |
+| 3 | – | n + 1 key seeds of 80 random bytes (n from the pair request). A seed that is not acknowledged is replaced by a new one with the same sequence number, up to 4 tries; only acknowledged seeds go into the key |
+| 4 | Ping request, secured | Decrypts it with the derived key and answers with a secured ping response carrying the same payload; marks the pairing as verified |
+| 5 | Secured data | Decrypted and reported; ZRC 1.0 command discovery requests are answered with "all commands supported" |
+
+Own addresses come from the chip ID: EUI-64 `f4:ce:36:…`, PAN ID derived
+from it. The reserved NWK frame control bit 5 is mirrored from the
+controller's frames. The pairing table lives in RAM only.
+
+The same steps run on the host in `test/firmware.test.js` (firmware C code
+against the JavaScript decoders and OpenSSL). **Unverified with a real
+remote:** whether the Horizon remote pairs with a standard ZRC 1.0 target at
+all. Its manual asks to aim at the box while holding the pairing key, so
+part of the pairing may use infrared, and the remote may expect vendor
+specific data in the discovery response.

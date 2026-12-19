@@ -261,3 +261,14 @@ label.inline {
 	font-size: 0.75rem;
 	white-space: pre-wrap;
 }
+
+.group h3 {
+	margin: 0 0 0.3rem;
+	font-size: 0.95rem;
+}
+
+.frames .tx .meta::before {
+	content: "TX ";
+	color: var(--warn);
+	font-weight: 600;
+}

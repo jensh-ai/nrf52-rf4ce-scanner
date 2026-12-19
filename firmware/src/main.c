@@ -7,7 +7,6 @@
  */
 
 #include <errno.h>
-#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #include <zephyr/kernel.h>
@@ -17,10 +16,13 @@
 
 #include "led.h"
 #include "radio.h"
+#include "target.h"
 #include "usb_serial.h"
 
-#define VERSION		"1.0.1"
+#define VERSION		"1.1.0"
 #define DEFAULT_DWELL_MS	300
+#define DEFAULT_TARGET_CHANNEL	15
+#define DEFAULT_PAIR_SECONDS	60
 #define POLL_MS		10
 #define FRAMES_PER_LOOP	16
 #define LINE_MAX	64
@@ -33,21 +35,7 @@
 
 static uint32_t overflow;	/* frames lost because the host did not read */
 
-static void reply(const char *fmt, ...)
-{
-	char line[128];
-	va_list ap;
-	int n;
-
-	va_start(ap, fmt);
-	n = vsnprintk(line, sizeof(line) - 1, fmt, ap);
-	va_end(ap);
-	if (n < 0)
-		return;
-	n = MIN(n, (int)sizeof(line) - 2);
-	line[n++] = '\n';
-	usb_serial_write(line, (size_t)n);
-}
+#define reply usb_serial_printf
 
 static void report_status(void)
 {
@@ -124,10 +112,57 @@ static char *next_word(char **rest)
 	return word;
 }
 
+static void handle_target(const char *sub, char *rest)
+{
+	char *arg = next_word(&rest);
+	unsigned long value;
+	struct radio_status st;
+	int err;
+
+	if (!sub || !strcmp(sub, "status")) {
+		target_report();
+	} else if (!strcmp(sub, "on")) {
+		radio_get_status(&st);
+		value = st.dwell_ms ? DEFAULT_TARGET_CHANNEL : st.channel;
+		if (arg && !parse_uint(arg, &value)) {
+			reply("# error target on needs a channel");
+			return;
+		}
+		err = target_on((uint8_t)MIN(value, 255));
+		if (err) {
+			reply("# error target on: %d", err);
+			return;
+		}
+		reply("# ok target on %lu", value);
+		target_report();
+	} else if (!strcmp(sub, "off")) {
+		target_off();
+		reply("# ok target off");
+	} else if (!strcmp(sub, "pair")) {
+		value = DEFAULT_PAIR_SECONDS;
+		if (arg && !parse_uint(arg, &value)) {
+			reply("# error target pair needs seconds");
+			return;
+		}
+		if (!target_is_on()) {
+			reply("# error target is off");
+			return;
+		}
+		target_open_pairing((uint32_t)value);
+		reply("# ok target pair %lu", value);
+	} else if (!strcmp(sub, "forget")) {
+		target_forget();
+		reply("# ok target forget");
+	} else {
+		reply("# error unknown target command %s", sub);
+	}
+}
+
 static void handle_command(char *line)
 {
 	char *cmd = next_word(&line);
 	char *arg = next_word(&line);
+	/* line now points behind the second word */
 	unsigned long value;
 	int err;
 
@@ -157,6 +192,8 @@ static void handle_command(char *line)
 			return;
 		}
 		reply("# ok scan %lu", value);
+	} else if (!strcmp(cmd, "target")) {
+		handle_target(arg, line);
 	} else if (!strcmp(cmd, "start")) {
 		err = radio_start();
 		reply(err ? "# error start: %d" : "# ok start", err);
@@ -171,7 +208,8 @@ static void handle_command(char *line)
 		reply("# ok bootloader");
 		enter_bootloader();
 	} else if (!strcmp(cmd, "help")) {
-		reply("# commands: channel <11-26>, scan [dwell_ms], start, stop, status, version, bootloader");
+		reply("# commands: channel <11-26>, scan [dwell_ms], start, stop, status, version, bootloader, "
+			"target on [channel] | off | pair [seconds] | forget | status");
 	} else {
 		reply("# error unknown command %s", cmd);
 	}
@@ -185,6 +223,7 @@ int main(void)
 	int err;
 
 	led_init();
+	target_init();
 	err = usb_serial_init();
 	if (err)
 		return err;
@@ -218,6 +257,7 @@ int main(void)
 		for (int i = 0; i < FRAMES_PER_LOOP && radio_get_frame(&frame, wait) == 0; i++) {
 			if (open)
 				send_frame(&frame);
+			target_handle(&frame);
 			wait = K_NO_WAIT;
 		}
 	}

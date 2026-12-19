@@ -1,0 +1,111 @@
+// Runs the firmware's RF4CE target code (target.c, ccm.c, mac.c) on the host
+// through test/firmware/harness and checks it against the independent
+// JavaScript decoders and OpenSSL. Skipped if the harness cannot be built
+// (needs gcc and OpenSSL headers).
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+import { decodeFrame } from '../src/protocol/decoder.js';
+import { SecurityContext, parseEui64 } from '../src/protocol/security.js';
+import { concatBytes, fromHex, toHex } from '../src/util/bytes.js';
+import { CONTROLLER, macData, nwkHeader, pairRequest, encryptNwk } from './helpers.js';
+
+const dir = fileURLToPath(new URL('./firmware/', import.meta.url));
+let built = true;
+try {
+	execFileSync('sh', [dir + 'build.sh'], { stdio: 'pipe' });
+} catch {
+	built = false;
+}
+
+function run(lines) {
+	const r = spawnSync(dir + 'harness', { input: lines.join('\n') + '\n', encoding: 'utf8' });
+	return r.stdout.trim().split('\n');
+}
+
+const CONTROLLER_PAN = 0xabcd;
+
+function discoveryRequest() {
+	// MAC: broadcast to PAN 0xffff, from the controller's long address in its PAN.
+	const fcf = 0x0001 | (2 << 10) | (3 << 14);
+	const nwk = concatBytes([
+		nwkHeader({ type: 2 }),
+		Uint8Array.of(0x01, 0x0c, 0x03, 0x00),
+		new TextEncoder().encode('SAMSUNG'),
+		Uint8Array.of(0x12, 0x01, 0x01, 0x09),
+	]);
+	return concatBytes([
+		Uint8Array.of(fcf & 0xff, fcf >> 8, 0x10, 0xff, 0xff, 0xff, 0xff, CONTROLLER_PAN & 0xff, CONTROLLER_PAN >> 8),
+		CONTROLLER,
+		nwk,
+	]);
+}
+
+function txFrames(out) {
+	return out.filter((l) => l.startsWith('# tx ')).map((l) => fromHex(l.split(' ')[2]));
+}
+
+test('firmware target mode pairs, derives the key and answers secured', { skip: !built && 'harness not built' }, async () => {
+	const status = run(['on 15', 'status']).find((l) => l.startsWith('# target on='));
+	const ieeeText = /ieee=([0-9a-f:]+)/.exec(status)[1];
+	const pan = Number(/pan=(0x[0-9a-f]+)/.exec(status)[1]);
+	const target = parseEui64(ieeeText);
+
+	const security = new SecurityContext();
+	const disc = discoveryRequest();
+	const pair = macData(CONTROLLER, target, pairRequest(2), { pan });
+	let out = run(['on 15', 'pair 60', `rx ${toHex(disc)}`, `rx ${toHex(pair)}`]);
+
+	// Discovery response, then pair response and 3 key seeds.
+	const tx = txFrames(out);
+	assert.equal(tx.length, 5, out.join('\n'));
+	const rsp = await decodeFrame({ psdu: tx[0] }, security);
+	assert.equal(rsp.command.name, 'Discovery response');
+	assert.equal(rsp.mac.dst.text, '88:77:66:55:44:33:22:11');
+	assert.equal(rsp.mac.dstPan, CONTROLLER_PAN);
+	assert.equal(rsp.command.fields.vendor, 'Samsung');
+	assert.deepEqual(rsp.command.fields.deviceTypes, ['Set-top box']);
+	assert.deepEqual(rsp.command.fields.profiles, ['ZRC 1.0']);
+	assert.equal(rsp.command.fields.node.target, true);
+
+	// The JS observer sees pair request, pair response and seeds like a sniffer would.
+	await decodeFrame({ psdu: pair }, security);
+	for (const psdu of tx.slice(1)) {
+		await decodeFrame({ psdu }, security);
+	}
+	const paired = out.find((l) => l.startsWith('# target paired'));
+	assert.ok(paired, out.join('\n'));
+	const key = /key=([0-9a-f]{32})/.exec(paired)[1];
+	assert.equal(security.keys.length, 1);
+	assert.equal(toHex(security.keys[0].key), key, 'firmware and sniffer derive the same key');
+
+	// Secured ping from the controller (short addresses), then a key press.
+	const keyBytes = fromHex(key);
+	const ping = macData(0x0001, 0x0000, encryptNwk(keyBytes, nwkHeader({ type: 2, security: true, counter: 100 }),
+		Uint8Array.of(0x07, 0x00, 0xde, 0xad, 0xbe, 0xef), CONTROLLER, target), { pan });
+	const press = macData(0x0001, 0x0000, encryptNwk(keyBytes, nwkHeader({ type: 1, security: true, counter: 101, profile: 1 }),
+		Uint8Array.of(0x01, 0x41), CONTROLLER, target), { pan });
+	const bad = Uint8Array.from(press);
+	bad[bad.length - 1] ^= 1;
+	const bad2 = macData(0x0001, 0x0000, encryptNwk(keyBytes, nwkHeader({ type: 1, security: true, counter: 102, profile: 1 }),
+		Uint8Array.of(0x01, 0x41), CONTROLLER, target), { pan });
+	bad2[bad2.length - 1] ^= 1;
+
+	out = run(['on 15', 'pair 60', `rx ${toHex(disc)}`, `rx ${toHex(pair)}`,
+		`rx ${toHex(ping)}`, `rx ${toHex(press)}`, `rx ${toHex(press)}`, `rx ${toHex(bad2)}`]);
+
+	const pong = txFrames(out)[5];
+	const decoded = await decodeFrame({ psdu: pong }, security);
+	assert.equal(decoded.decrypted, true);
+	assert.equal(decoded.command.name, 'Ping response');
+	assert.equal(decoded.command.fields.payload, 0xefbeadde);
+	assert.ok(out.some((l) => l.startsWith('# target paired') && l.includes('verified=1')));
+
+	const data = out.filter((l) => l.startsWith('# target data'));
+	assert.equal(data.length, 1, 'repeated frame counter is ignored');
+	assert.match(data[0], /profile=0x01 counter=101 payload=0141/);
+	assert.ok(out.some((l) => l.startsWith('# target mic error')));
+});

@@ -8,8 +8,9 @@ on an Android phone over a USB OTG adapter. No driver, no Wireshark, no app
 install; everything runs locally in the page.
 
 - **firmware/** – Zephyr application for the nice!nano: 802.15.4 radio in
-  promiscuous raw mode (never acknowledges or transmits), channel scan, one
-  text line per frame over USB CDC ACM
+  promiscuous raw mode, channel scan, one text line per frame over USB CDC
+  ACM; optional **box mode** in which it plays the receiver (RF4CE target)
+  so a remote can pair with it
 - **index.html, src/** – browser frontend (plain ES modules, no build step),
   served by GitHub Pages
 - **docs/protocol.md** – the USB line protocol between firmware and browser
@@ -37,6 +38,18 @@ Secured RF4CE frames can only be decrypted if the pairing was captured (or
 the key is known): connect the scanner first, then pair the remote with its
 receiver. For a Horizon box that is pressing the pairing key on the remote
 for about 10 seconds.
+
+## Box mode: pairing a remote without its receiver
+
+A remote without its box can pair with the scanner instead. Under
+**Scanner → Box mode** pick a channel (15 is the usual first one) and press
+**Start box mode & pair**; then hold the remote's pairing key. The firmware
+answers discovery and pair requests, sends the key seeds, confirms the key
+with the remote's ping and from then on acknowledges its frames. The key
+goes into the app automatically, so the key presses show up decrypted.
+Details and what is verified: `docs/protocols/rf4ce.md`.
+
+Outside box mode the firmware never transmits.
 
 ## Hardware
 
@@ -93,7 +106,8 @@ format of Zephyr's IEEE 802.15.4 sniffer sample.
 ## Development
 
 ```sh
-npm test            # unit tests (Node 20+): MAC, RF4CE, CCM*, key derivation, line protocol
+npm test            # unit tests (Node 20+): MAC, RF4CE, CCM*, key derivation, line protocol,
+                    # and the firmware's box mode compiled for the host (needs gcc + OpenSSL headers)
 npm run serve       # http://localhost:8000
 ```
 

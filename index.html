@@ -44,6 +44,19 @@
 					<label class="inline"><input id="lock" type="checkbox" checked> stop scan on first RF4CE frame</label>
 				</div>
 				<p id="radio-status" class="muted small"></p>
+				<div class="group">
+					<h3>Box mode</h3>
+					<p class="small">The scanner plays the receiver (target) so a remote can pair with it: it answers discovery and pair requests, sends the key seeds and acknowledges frames. Start it, then hold the remote's pairing key (Horizon: rear side, about 10 s).</p>
+					<div class="buttons">
+						<label>Channel
+							<select id="target-channel"></select>
+						</label>
+						<button id="btn-target-on" type="button">Start box mode &amp; pair</button>
+						<button id="btn-target-pair" type="button" class="secondary" hidden>Pair again (60 s)</button>
+						<button id="btn-target-off" type="button" class="secondary" hidden>Stop box mode</button>
+					</div>
+					<p id="target-status" class="muted small">Box mode is off; the scanner only listens.</p>
+				</div>
 				<div class="buttons">
 					<button id="btn-status" type="button" class="secondary">Status</button>
 					<button id="btn-bootloader" type="button" class="secondary" title="Reboots the nice!nano into its UF2 bootloader">Bootloader (UF2)</button>

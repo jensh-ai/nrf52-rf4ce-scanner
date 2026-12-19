@@ -11,6 +11,8 @@ int usb_serial_init(void);
 bool usb_serial_open(void);
 /* Queue text for the host; returns false if it did not fit (dropped). */
 bool usb_serial_write(const char *text, size_t len);
+/* printf-style line for the host; a newline is appended. */
+void usb_serial_printf(const char *fmt, ...);
 /* Bytes free in the transmit buffer. */
 size_t usb_serial_space(void);
 /*

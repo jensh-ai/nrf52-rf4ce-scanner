@@ -168,6 +168,52 @@ void radio_get_status(struct radio_status *status)
 	k_mutex_unlock(&lock);
 }
 
+int radio_set_identity(uint16_t pan, uint16_t short_addr, const uint8_t ieee[8], bool ack)
+{
+	struct ieee802154_filter filter;
+	int err;
+
+	k_mutex_lock(&lock, K_FOREVER);
+	filter.pan_id = pan;
+	err = api->filter(dev, true, IEEE802154_FILTER_TYPE_PAN_ID, &filter);
+	if (!err) {
+		filter.short_addr = short_addr;
+		err = api->filter(dev, true, IEEE802154_FILTER_TYPE_SHORT_ADDR, &filter);
+	}
+	if (!err) {
+		filter.ieee_addr = (uint8_t *)ieee;
+		err = api->filter(dev, true, IEEE802154_FILTER_TYPE_IEEE_ADDR, &filter);
+	}
+	nrf_802154_auto_ack_set(ack);
+	k_mutex_unlock(&lock);
+	return err;
+}
+
+int radio_tx(const uint8_t *psdu, size_t len)
+{
+	enum ieee802154_tx_mode mode = IEEE802154_TX_MODE_CCA;
+	struct net_pkt *pkt;
+	int err;
+
+	if (len > RADIO_PSDU_MAX - 2)
+		return -EMSGSIZE;
+	pkt = net_pkt_alloc_with_buffer(NULL, len, AF_UNSPEC, 0, K_MSEC(100));
+	if (!pkt)
+		return -ENOMEM;
+	err = net_pkt_write(pkt, psdu, len);
+	if (err)
+		goto out;
+	if (api->get_capabilities(dev) & IEEE802154_HW_CSMA)
+		mode = IEEE802154_TX_MODE_CSMA_CA;
+
+	k_mutex_lock(&lock, K_FOREVER);
+	err = api->tx(dev, mode, pkt, pkt->buffer);
+	k_mutex_unlock(&lock);
+out:
+	net_pkt_unref(pkt);
+	return err;
+}
+
 int radio_get_frame(struct rx_frame *frame, k_timeout_t timeout)
 {
 	return k_msgq_get(&rx_queue, frame, timeout);

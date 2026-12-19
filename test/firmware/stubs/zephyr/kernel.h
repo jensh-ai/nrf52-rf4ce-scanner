@@ -1,0 +1,11 @@
+/* Host stub: just enough of Zephyr for target.c, ccm.c and mac.c. */
+#ifndef STUB_KERNEL_H
+#define STUB_KERNEL_H
+#include <stdint.h>
+#include <stdbool.h>
+#include <stddef.h>
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define ARG_UNUSED(x) (void)(x)
+typedef struct { int64_t ms; } k_timeout_t;
+int64_t k_uptime_get(void);
+#endif

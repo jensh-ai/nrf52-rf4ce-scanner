@@ -47,3 +47,16 @@ test('pcap header and record', () => {
 	assert.equal(v.getUint32(32, true), 3);
 	assert.equal(pcap.length, 24 + 16 + 3);
 });
+
+test('target mode lines', () => {
+	const tx = parseLine('# tx 41880102 err=-42');
+	assert.deepEqual(Array.from(tx.tx.psdu), [0x41, 0x88, 0x01, 0x02]);
+	assert.equal(tx.tx.err, -42);
+	const paired = parseLine('# target paired controller=88:77:66:55:44:33:22:11 target=f4:ce:36:c3:11:22:33:44 short=0x0001 pan=0x1a2b secured=1 verified=0 key=00112233445566778899aabbccddeeff');
+	assert.equal(paired.target.event, 'paired');
+	assert.equal(paired.target.fields.key, '00112233445566778899aabbccddeeff');
+	assert.equal(paired.target.fields.controller, '88:77:66:55:44:33:22:11');
+	const state = parseLine('# target on=1 channel=15 pan=0x1a2b short=0x0000 ieee=f4:ce:36:c3:11:22:33:44 pairing=42');
+	assert.equal(state.target.event, 'state');
+	assert.equal(state.target.fields.pairing, '42');
+});

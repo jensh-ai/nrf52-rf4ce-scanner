@@ -20,7 +20,9 @@ and a browser frontend served by GitHub Pages.
 - English identifiers, comments, UI text and docs. Indent with tabs (YAML: 2 spaces)
 - Firmware: kernel-like C, short functions, early returns; the build must
   stay free of warnings (`scripts/build.sh` fails on any)
-- The firmware never transmits: promiscuous mode, auto-ACK off
+- The firmware transmits only in box mode (`target on`); otherwise promiscuous
+  mode with auto-ACK off. `test/firmware/` builds `target.c`, `ccm.c` and
+  `mac.c` for the host against stubs; keep them free of other Zephyr APIs
 - Line protocol changes need firmware, `src/scanner.js`,
   `test/browser/fake-serial.js` and `docs/protocol.md` updated together
 - Protocol knowledge goes into `docs/protocols/` together with the code.

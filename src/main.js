@@ -19,6 +19,7 @@ const state = {
 	stream: null,
 	scanner: null,
 	frames: [],
+	targetChannel: null,
 	decodeQueue: Promise.resolve(),
 	lastKey: null,
 };
@@ -97,6 +98,7 @@ async function attach(stream, label) {
 	log(`connected via ${stream.name}`);
 	await send('version');
 	await applyRadioSettings();
+	await send('target status');
 }
 
 async function detach() {
@@ -169,11 +171,89 @@ async function applyRadioSettings() {
 }
 
 function onReply(msg) {
+	if (msg.tx) {
+		// Frames the firmware sent in box mode go into the list, marked TX.
+		onFrame({ psdu: msg.tx.psdu, rssi: null, lqi: 0, timeUs: 0, channel: state.targetChannel, tx: true, txErr: msg.tx.err });
+		if (msg.tx.err) {
+			log(`tx not acknowledged (${msg.tx.err})`);
+		}
+		return;
+	}
 	log(`# ${msg.text}`);
+	if (msg.target) {
+		onTarget(msg.target);
+	}
 	if (msg.status) {
 		const s = msg.status;
 		const mode = s.scan ? `scanning (${s.scan} ms per channel), now on ${s.channel}` : `channel ${s.channel}`;
 		$('radio-status').textContent = `${mode} · ${s.received} received · ${s.dropped} dropped${s.running ? '' : ' · radio stopped'}`;
+	}
+}
+
+// ---- box mode ----------------------------------------------------------
+
+function fillTargetChannels() {
+	const select = $('target-channel');
+	for (let ch = 11; ch <= 26; ch++) {
+		const opt = document.createElement('option');
+		opt.value = String(ch);
+		opt.textContent = `${ch}${[15, 20, 25].includes(ch) ? ' RF4CE' : ''}`;
+		opt.selected = ch === 15;
+		select.append(opt);
+	}
+}
+
+function setTargetUi(on) {
+	$('btn-target-on').hidden = on;
+	$('btn-target-pair').hidden = !on;
+	$('btn-target-off').hidden = !on;
+	$('target-channel').disabled = on;
+}
+
+async function startTarget() {
+	// The firmware answers "target on" with its state line; applyRadioSettings
+	// must not move the radio away afterwards.
+	state.targetChannel = Number($('target-channel').value);
+	$('channel').value = String(state.targetChannel);
+	await send(`target on ${state.targetChannel}`);
+	await send('target pair 60');
+	setTargetUi(true);
+	$('target-status').textContent = `Box mode on channel ${state.targetChannel}, pairing open for 60 s: hold the remote's pairing key now.`;
+}
+
+async function stopTarget() {
+	await send('target off');
+	setTargetUi(false);
+	$('target-status').textContent = 'Box mode is off; the scanner only listens.';
+}
+
+function onTarget(t) {
+	const f = t.fields;
+	if (t.event === 'state') {
+		setTargetUi(f.on === '1');
+		if (f.on === '1') {
+			state.targetChannel = Number(f.channel);
+			$('target-channel').value = f.channel;
+			const left = Number(f.pairing);
+			$('target-status').textContent = `Box mode on channel ${f.channel} as ${f.ieee}${left ? `, pairing open for ${left} s` : ''}.`;
+		}
+	}
+	if (t.event === 'discovery') {
+		$('target-status').textContent = `Discovery request from ${f.from} (vendor ${f.vendor}) answered: ${f.response === '0' ? 'acknowledged' : `no ack (${f.response})`}.`;
+	}
+	if (t.event === 'paired') {
+		const verified = f.verified === '1' ? ', key confirmed by the remote' : ', waiting for the remote to confirm the key';
+		$('target-status').textContent = `Paired with ${f.controller} as 0x${f.short.slice(2)}${f.secured === '1' ? verified : ' (unsecured)'}. Press keys on the remote.`;
+		if (f.secured === '1' && /^[0-9a-f]{32}$/.test(f.key)) {
+			try {
+				security.addKey({ key: parseKey(f.key), controller: parseEui64(f.controller), target: parseEui64(f.target), source: 'box mode' });
+			} catch (error) {
+				log(`cannot store key: ${error.message}`);
+			}
+		}
+	}
+	if (t.event === 'mic') {
+		$('target-status').textContent = 'A secured frame did not authenticate; pair again.';
 	}
 }
 
@@ -204,10 +284,10 @@ function addRecord(record) {
 	}
 	$('frame-count').textContent = `(${state.frames.length})`;
 
-	if (record.kind === 'rf4ce' || record.kind === 'key') {
+	if ((record.kind === 'rf4ce' || record.kind === 'key') && !record.tx) {
 		lockChannel(record);
 	}
-	if (record.kind === 'key') {
+	if (record.kind === 'key' && !record.tx) {
 		showKey(record);
 	}
 	if (visible(record)) {
@@ -257,7 +337,7 @@ function details(record) {
 function renderRecord(record) {
 	const list = $('frames');
 	const li = document.createElement('li');
-	li.className = `kind-${record.kind}${record.encrypted ? ' encrypted' : ''}`;
+	li.className = `kind-${record.kind}${record.encrypted ? ' encrypted' : ''}${record.tx ? ' tx' : ''}`;
 	const time = new Date(record.wallTimeMs).toLocaleTimeString();
 	const rssi = record.rssi === null ? '' : ` ${record.rssi} dBm`;
 	li.innerHTML = '<div class="meta"></div><div class="summary"></div>';
@@ -390,6 +470,7 @@ function savePcap() {
 
 function init() {
 	fillChannels();
+	fillTargetChannels();
 	showSupport();
 	loadKeys();
 	renderKeys();
@@ -410,6 +491,12 @@ function init() {
 		}
 	});
 	$('btn-status').addEventListener('click', () => send('status'));
+	$('btn-target-on').addEventListener('click', startTarget);
+	$('btn-target-pair').addEventListener('click', async () => {
+		await send('target pair 60');
+		$('target-status').textContent = 'Pairing open for 60 s: hold the remote\'s pairing key now.';
+	});
+	$('btn-target-off').addEventListener('click', stopTarget);
 	$('btn-bootloader').addEventListener('click', async () => {
 		await send('bootloader');
 		log('rebooting into the UF2 bootloader; copy the .uf2 file to the NICENANO drive');

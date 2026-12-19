@@ -1,0 +1,591 @@
+/*
+ * RF4CE target ("box") mode.
+ *
+ * Pairing as seen from the target:
+ *   controller -> discovery request (broadcast, controller's long address)
+ *   target     -> discovery response
+ *   controller -> pair request (to the target's long address)
+ *   target     -> pair response, then n + 1 key seeds (80 random bytes each)
+ *   controller -> ping request, secured with the new key
+ *   target     -> ping response, secured
+ * Afterwards the controller sends secured data frames to the target's short
+ * address. The target only mirrors what the controller asks for (vendor,
+ * profiles, device type); nothing here is specific to one manufacturer.
+ */
+
+#include <errno.h>
+#include <string.h>
+#include <zephyr/kernel.h>
+#include <zephyr/random/random.h>
+#include <zephyr/sys/byteorder.h>
+#include <hal/nrf_ficr.h>
+
+#include "ccm.h"
+#include "mac.h"
+#include "target.h"
+#include "usb_serial.h"
+
+#define MAX_PAIRS	4
+#define NWK_HDR_LEN	5
+#define MIC_LEN		4
+#define KEY_LEN		16
+#define KEY_SEED_LEN	80
+#define SEED_TRIES	4
+#define SECURITY_LEVEL	0x05
+
+#define NWK_DATA	1
+#define NWK_CMD		2
+#define NWK_VENDOR	3
+#define NWK_FCF_SECURED	0x04
+#define NWK_FCF_VERSION	(1 << 3)
+#define NWK_FCF_BIT5	0x20
+
+#define CMD_DISC_REQ	0x01
+#define CMD_DISC_RSP	0x02
+#define CMD_PAIR_REQ	0x03
+#define CMD_PAIR_RSP	0x04
+#define CMD_UNPAIR	0x05
+#define CMD_KEY_SEED	0x06
+#define CMD_PING_REQ	0x07
+#define CMD_PING_RSP	0x08
+
+#define NODE_TARGET	0x01
+#define NODE_MAINS	0x02
+#define NODE_SECURITY	0x04
+#define NODE_CH_NORM	0x08
+
+#define DEVICE_SET_TOP_BOX	0x09
+#define DEVICE_ALL		0xff
+#define PROFILE_ZRC10		0x01
+#define ZRC10_CMD_DISC_REQ	0x04
+#define ZRC10_CMD_DISC_RSP	0x05
+
+struct node_info {
+	uint8_t node_caps;
+	uint16_t vendor_id;
+	uint8_t vendor_str[7];
+	uint8_t num_dev;
+	uint8_t dev_types[3];
+	uint8_t num_prof;
+	uint8_t profiles[7];
+};
+
+struct pair {
+	bool used;
+	bool secured;
+	bool verified;		/* ping with the new key succeeded */
+	bool rx_counter_valid;
+	uint8_t ieee[8];	/* controller, over-the-air order */
+	uint16_t pan;		/* controller's PAN during pairing */
+	uint16_t short_addr;	/* allocated to the controller */
+	uint32_t rx_counter;
+	uint8_t key[KEY_LEN];
+};
+
+static struct {
+	bool on;
+	int64_t pair_until;	/* uptime in ms, pairing allowed before */
+	uint8_t channel;
+	uint16_t pan;
+	uint16_t short_addr;
+	uint8_t ieee[8];
+	uint32_t tx_counter;
+	uint8_t mac_seq;
+	uint8_t fcf_bit5;	/* mirrored from the controller's frames */
+	struct node_info info;	/* what we announce */
+	struct pair pairs[MAX_PAIRS];
+} t;
+
+/* ---- helpers ------------------------------------------------------------ */
+
+static void ieee_text(const uint8_t ieee[8], char *out)
+{
+	static const char hex[] = "0123456789abcdef";
+
+	for (int i = 0; i < 8; i++) {
+		out[i * 3] = hex[ieee[7 - i] >> 4];
+		out[i * 3 + 1] = hex[ieee[7 - i] & 0x0f];
+		out[i * 3 + 2] = i < 7 ? ':' : '\0';
+	}
+}
+
+static void hex_text(const uint8_t *data, size_t len, char *out)
+{
+	static const char hex[] = "0123456789abcdef";
+
+	for (size_t i = 0; i < len; i++) {
+		out[i * 2] = hex[data[i] >> 4];
+		out[i * 2 + 1] = hex[data[i] & 0x0f];
+	}
+	out[len * 2] = '\0';
+}
+
+static bool pairing_open(void)
+{
+	return t.pair_until && k_uptime_get() < t.pair_until;
+}
+
+static int parse_node_info(const uint8_t *p, size_t len, struct node_info *ni)
+{
+	size_t off = 11;
+	uint8_t app;
+
+	if (len < off)
+		return -EINVAL;
+	ni->node_caps = p[0];
+	ni->vendor_id = sys_get_le16(p + 1);
+	memcpy(ni->vendor_str, p + 3, 7);
+	app = p[10];
+	if (app & 0x01)
+		off += 15;	/* user string */
+	ni->num_dev = (app >> 1) & 0x03;
+	ni->num_prof = (app >> 4) & 0x07;
+	if (len < off + ni->num_dev + ni->num_prof)
+		return -EINVAL;
+	memcpy(ni->dev_types, p + off, ni->num_dev);
+	off += ni->num_dev;
+	memcpy(ni->profiles, p + off, ni->num_prof);
+	off += ni->num_prof;
+	return (int)off;
+}
+
+static size_t put_node_info(uint8_t *p, const struct node_info *ni)
+{
+	size_t off = 11;
+
+	p[0] = ni->node_caps;
+	sys_put_le16(ni->vendor_id, p + 1);
+	memcpy(p + 3, ni->vendor_str, 7);
+	p[10] = (ni->num_dev << 1) | (ni->num_prof << 4);
+	memcpy(p + off, ni->dev_types, ni->num_dev);
+	off += ni->num_dev;
+	memcpy(p + off, ni->profiles, ni->num_prof);
+	return off + ni->num_prof;
+}
+
+/* Take vendor, profiles and device type from the controller's request. */
+static void mirror_info(const struct node_info *req, uint8_t requested_type)
+{
+	struct node_info *ni = &t.info;
+
+	ni->node_caps = NODE_TARGET | NODE_MAINS | (req->node_caps & NODE_SECURITY);
+	ni->vendor_id = req->vendor_id;
+	memcpy(ni->vendor_str, req->vendor_str, 7);
+	ni->num_dev = 1;
+	ni->dev_types[0] = requested_type == DEVICE_ALL ? DEVICE_SET_TOP_BOX : requested_type;
+	ni->num_prof = req->num_prof;
+	memcpy(ni->profiles, req->profiles, req->num_prof);
+	if (!ni->num_prof) {
+		ni->num_prof = 1;
+		ni->profiles[0] = PROFILE_ZRC10;
+	}
+}
+
+static struct pair *find_by_ieee(const uint8_t ieee[8])
+{
+	for (int i = 0; i < MAX_PAIRS; i++) {
+		if (t.pairs[i].used && !memcmp(t.pairs[i].ieee, ieee, 8))
+			return &t.pairs[i];
+	}
+	return NULL;
+}
+
+static struct pair *find_by_src(const struct mac_addr *src)
+{
+	if (src->mode == MAC_ADDR_LONG)
+		return find_by_ieee(src->ieee);
+	for (int i = 0; i < MAX_PAIRS; i++) {
+		if (t.pairs[i].used && t.pairs[i].short_addr == src->short_addr)
+			return &t.pairs[i];
+	}
+	return NULL;
+}
+
+static struct pair *alloc_pair(const uint8_t ieee[8])
+{
+	struct pair *p = find_by_ieee(ieee);
+
+	for (int i = 0; !p && i < MAX_PAIRS; i++) {
+		if (!t.pairs[i].used)
+			p = &t.pairs[i];
+	}
+	if (!p)
+		p = &t.pairs[0];	/* table full: replace the oldest slot */
+	memset(p, 0, sizeof(*p));
+	p->used = true;
+	memcpy(p->ieee, ieee, 8);
+	p->short_addr = 0x0001 + (uint16_t)(p - t.pairs);
+	return p;
+}
+
+/* ---- transmit ----------------------------------------------------------- */
+
+/*
+ * Send a NWK frame. dst decides the addressing: long during pairing, short
+ * afterwards. With pair set, the payload is secured with its key.
+ */
+static int send_nwk(const struct mac_addr *dst, uint8_t type, int profile,
+	const uint8_t *body, size_t len, const struct pair *pair)
+{
+	uint8_t psdu[RADIO_PSDU_MAX];
+	char text[2 * RADIO_PSDU_MAX + 1];
+	struct mac_addr src = { .mode = dst->mode, .pan = t.pan, .short_addr = t.short_addr };
+	uint8_t nonce[CCM_NONCE_LEN];
+	uint8_t aad[1 + 4 + 8];
+	uint8_t *nwk;
+	size_t off;
+	int err;
+
+	memcpy(src.ieee, t.ieee, 8);
+	off = mac_build_header(psdu, t.mac_seq++, true, dst, &src);
+	nwk = psdu + off;
+	nwk[0] = type | NWK_FCF_VERSION | t.fcf_bit5 | (pair ? NWK_FCF_SECURED : 0);
+	sys_put_le32(t.tx_counter++, nwk + 1);
+	off += NWK_HDR_LEN;
+	if (profile >= 0)
+		psdu[off++] = (uint8_t)profile;
+	if (off + len + (pair ? MIC_LEN : 0) > RADIO_PSDU_MAX - 2)
+		return -EMSGSIZE;
+	memcpy(psdu + off, body, len);
+
+	if (pair) {
+		memcpy(nonce, t.ieee, 8);
+		memcpy(nonce + 8, nwk + 1, 4);
+		nonce[12] = SECURITY_LEVEL;
+		aad[0] = nwk[0];
+		memcpy(aad + 1, nwk + 1, 4);
+		memcpy(aad + 5, pair->ieee, 8);
+		ccm_encrypt(pair->key, nonce, aad, sizeof(aad), psdu + off, len, MIC_LEN);
+		len += MIC_LEN;
+	}
+	off += len;
+
+	err = radio_tx(psdu, off);
+	hex_text(psdu, off, text);
+	usb_serial_printf("# tx %s err=%d", text, err);
+	return err;
+}
+
+static struct mac_addr long_dst(const uint8_t ieee[8], uint16_t pan)
+{
+	struct mac_addr a = { .mode = MAC_ADDR_LONG, .pan = pan };
+
+	memcpy(a.ieee, ieee, 8);
+	return a;
+}
+
+static struct mac_addr short_dst(const struct pair *p)
+{
+	struct mac_addr a = { .mode = MAC_ADDR_SHORT, .pan = t.pan, .short_addr = p->short_addr };
+
+	return a;
+}
+
+/* ---- pairing ------------------------------------------------------------ */
+
+static void handle_discovery(const struct mac_frame *f, const uint8_t *body, size_t len, uint8_t lqi)
+{
+	struct node_info req;
+	struct mac_addr dst;
+	char ieee[24];
+	uint8_t rsp[32];
+	size_t n = 0;
+	int used;
+	int err;
+
+	if (!pairing_open() || f->src.mode != MAC_ADDR_LONG)
+		return;
+	used = parse_node_info(body + 1, len - 1, &req);
+	if (used < 0 || (size_t)used + 2 > len)
+		return;
+	mirror_info(&req, body[1 + used]);
+
+	rsp[n++] = CMD_DISC_RSP;
+	rsp[n++] = 0x00;	/* status: success */
+	n += put_node_info(rsp + n, &t.info);
+	rsp[n++] = lqi;
+
+	dst = long_dst(f->src.ieee, f->src.pan);
+	err = send_nwk(&dst, NWK_CMD, -1, rsp, n, NULL);
+	ieee_text(f->src.ieee, ieee);
+	usb_serial_printf("# target discovery from=%s pan=0x%04x vendor=0x%04x security=%u profiles=%u requested=0x%02x response=%d",
+		ieee, f->src.pan, req.vendor_id, !!(req.node_caps & NODE_SECURITY), req.num_prof,
+		body[1 + used], err);
+}
+
+static void fold_key(const uint8_t seeds[KEY_SEED_LEN], uint8_t key[KEY_LEN])
+{
+	memset(key, 0, KEY_LEN);
+	for (int i = 0; i < KEY_SEED_LEN; i++)
+		key[i % KEY_LEN] ^= seeds[i];
+}
+
+/* Send count key seeds; a seed is accepted once acknowledged. */
+static int send_key_seeds(struct pair *p, uint8_t count)
+{
+	struct mac_addr dst = long_dst(p->ieee, p->pan);
+	uint8_t acc[KEY_SEED_LEN] = { 0 };
+	uint8_t body[2 + KEY_SEED_LEN];
+	int err = -EIO;
+
+	for (int seq = 0; seq < count; seq++) {
+		body[0] = CMD_KEY_SEED;
+		body[1] = (uint8_t)seq;
+		for (int try = 0; try < SEED_TRIES; try++) {
+			sys_rand_get(body + 2, KEY_SEED_LEN);
+			err = send_nwk(&dst, NWK_CMD, -1, body, sizeof(body), NULL);
+			if (!err)
+				break;
+		}
+		if (err)
+			return err;
+		for (int i = 0; i < KEY_SEED_LEN; i++)
+			acc[i] ^= body[2 + i];
+	}
+	fold_key(acc, p->key);
+	return 0;
+}
+
+static void report_pair(const struct pair *p)
+{
+	char ctrl[24];
+	char self[24];
+	char key[2 * KEY_LEN + 1];
+
+	ieee_text(p->ieee, ctrl);
+	ieee_text(t.ieee, self);
+	hex_text(p->key, KEY_LEN, key);
+	usb_serial_printf("# target paired controller=%s target=%s short=0x%04x pan=0x%04x secured=%u verified=%u key=%s",
+		ctrl, self, p->short_addr, t.pan, p->secured, p->verified, p->secured ? key : "-");
+}
+
+static void handle_pair_request(const struct mac_frame *f, const uint8_t *body, size_t len)
+{
+	struct node_info req;
+	struct mac_addr dst;
+	struct pair *p;
+	uint8_t rsp[40];
+	size_t n = 0;
+	int used;
+	int err;
+
+	if (!pairing_open() || f->src.mode != MAC_ADDR_LONG || f->dst.mode != MAC_ADDR_LONG ||
+	    memcmp(f->dst.ieee, t.ieee, 8))
+		return;
+	if (len < 3)
+		return;
+	used = parse_node_info(body + 3, len - 3, &req);
+	if (used < 0 || (size_t)used + 4 > len)
+		return;
+	if (!t.info.num_prof)
+		mirror_info(&req, DEVICE_ALL);
+
+	p = alloc_pair(f->src.ieee);
+	p->pan = f->src.pan;
+	p->secured = (req.node_caps & NODE_SECURITY) && (t.info.node_caps & NODE_SECURITY);
+
+	rsp[n++] = CMD_PAIR_RSP;
+	rsp[n++] = 0x00;	/* status: success */
+	sys_put_le16(p->short_addr, rsp + n);
+	n += 2;
+	sys_put_le16(t.short_addr, rsp + n);
+	n += 2;
+	n += put_node_info(rsp + n, &t.info);
+
+	dst = long_dst(f->src.ieee, f->src.pan);
+	err = send_nwk(&dst, NWK_CMD, -1, rsp, n, NULL);
+	if (err) {
+		usb_serial_printf("# target pair response not acknowledged: %d", err);
+		p->used = false;
+		return;
+	}
+	if (p->secured) {
+		/* Key exchange transfer count n means n + 1 seeds. */
+		err = send_key_seeds(p, body[3 + used] + 1);
+		if (err) {
+			usb_serial_printf("# target key seeds failed: %d", err);
+			p->used = false;
+			return;
+		}
+	}
+	report_pair(p);
+}
+
+/* ---- paired operation --------------------------------------------------- */
+
+static void handle_secured(const struct mac_frame *f, const uint8_t *nwk, size_t len)
+{
+	uint8_t type = nwk[0] & 0x03;
+	size_t hdr = NWK_HDR_LEN + (type == NWK_DATA ? 1 : 0) + (type == NWK_VENDOR ? 3 : 0);
+	uint32_t counter = sys_get_le32(nwk + 1);
+	uint8_t nonce[CCM_NONCE_LEN];
+	uint8_t aad[1 + 4 + 8];
+	uint8_t plain[RADIO_PSDU_MAX];
+	char text[2 * RADIO_PSDU_MAX + 1];
+	struct pair *p = find_by_src(&f->src);
+	size_t plen;
+
+	if (!p || !p->secured || len < hdr + MIC_LEN)
+		return;
+	if (p->rx_counter_valid && counter <= p->rx_counter)
+		return;	/* repetition of a frame already handled */
+
+	plen = len - hdr - MIC_LEN;
+	memcpy(plain, nwk + hdr, plen + MIC_LEN);
+	memcpy(nonce, p->ieee, 8);
+	memcpy(nonce + 8, nwk + 1, 4);
+	nonce[12] = SECURITY_LEVEL;
+	aad[0] = nwk[0];
+	memcpy(aad + 1, nwk + 1, 4);
+	memcpy(aad + 5, t.ieee, 8);
+	if (!ccm_decrypt(p->key, nonce, aad, sizeof(aad), plain, plen, MIC_LEN)) {
+		usb_serial_printf("# target mic error short=0x%04x counter=%u", p->short_addr, counter);
+		return;
+	}
+	p->rx_counter = counter;
+	p->rx_counter_valid = true;
+
+	if (type == NWK_CMD && plen >= 6 && plain[0] == CMD_PING_REQ) {
+		struct mac_addr dst = short_dst(p);
+		uint8_t rsp[6];
+
+		memcpy(rsp, plain, sizeof(rsp));
+		rsp[0] = CMD_PING_RSP;
+		if (f->src.mode == MAC_ADDR_LONG)
+			dst = long_dst(p->ieee, f->src.pan);
+		send_nwk(&dst, NWK_CMD, -1, rsp, sizeof(rsp), p);
+		if (!p->verified) {
+			p->verified = true;
+			report_pair(p);
+		}
+		return;
+	}
+
+	hex_text(plain, plen, text);
+	usb_serial_printf("# target data short=0x%04x type=%u profile=0x%02x counter=%u payload=%s",
+		p->short_addr, type, type == NWK_DATA ? nwk[5] : 0xff, counter, text);
+
+	/* ZRC 1.0 command discovery: claim support for every command. */
+	if (type == NWK_DATA && nwk[5] == PROFILE_ZRC10 && plen >= 1 &&
+	    (plain[0] & 0x0f) == ZRC10_CMD_DISC_REQ) {
+		struct mac_addr dst = short_dst(p);
+		uint8_t rsp[2 + 32];
+
+		rsp[0] = ZRC10_CMD_DISC_RSP;
+		rsp[1] = 0x00;
+		memset(rsp + 2, 0xff, 32);
+		send_nwk(&dst, NWK_DATA, PROFILE_ZRC10, rsp, sizeof(rsp), p);
+	}
+}
+
+void target_handle(const struct rx_frame *rx)
+{
+	struct mac_frame f;
+	const uint8_t *nwk;
+
+	if (!t.on || mac_parse(rx->psdu, rx->len, &f) || f.type != MAC_FRAME_DATA)
+		return;
+	if (f.payload_len < NWK_HDR_LEN + 1)
+		return;
+	nwk = f.payload;
+	if (((nwk[0] >> 3) & 0x03) != 1)
+		return;	/* not RF4CE */
+
+	if (nwk[0] & NWK_FCF_SECURED) {
+		handle_secured(&f, nwk, f.payload_len);
+		return;
+	}
+	if ((nwk[0] & 0x03) != NWK_CMD)
+		return;
+
+	t.fcf_bit5 = nwk[0] & NWK_FCF_BIT5;
+	switch (nwk[NWK_HDR_LEN]) {
+	case CMD_DISC_REQ:
+		handle_discovery(&f, nwk + NWK_HDR_LEN, f.payload_len - NWK_HDR_LEN, rx->lqi);
+		break;
+	case CMD_PAIR_REQ:
+		handle_pair_request(&f, nwk + NWK_HDR_LEN, f.payload_len - NWK_HDR_LEN);
+		break;
+	case CMD_UNPAIR: {
+		struct pair *p = find_by_src(&f.src);
+
+		if (p) {
+			usb_serial_printf("# target unpaired short=0x%04x", p->short_addr);
+			p->used = false;
+		}
+		break;
+	}
+	default:
+		break;
+	}
+}
+
+/* ---- control ------------------------------------------------------------ */
+
+int target_on(uint8_t channel)
+{
+	int err = radio_set_channel(channel);
+
+	if (err)
+		return err;
+	err = radio_set_identity(t.pan, t.short_addr, t.ieee, true);
+	if (err)
+		return err;
+	t.channel = channel;
+	t.on = true;
+	return 0;
+}
+
+void target_off(void)
+{
+	radio_set_identity(t.pan, t.short_addr, t.ieee, false);
+	t.on = false;
+	t.pair_until = 0;
+}
+
+bool target_is_on(void)
+{
+	return t.on;
+}
+
+void target_open_pairing(uint32_t seconds)
+{
+	t.pair_until = k_uptime_get() + (int64_t)seconds * 1000;
+}
+
+void target_forget(void)
+{
+	memset(t.pairs, 0, sizeof(t.pairs));
+}
+
+void target_report(void)
+{
+	char ieee[24];
+	int64_t left = t.pair_until - k_uptime_get();
+
+	ieee_text(t.ieee, ieee);
+	usb_serial_printf("# target on=%u channel=%u pan=0x%04x short=0x%04x ieee=%s pairing=%u",
+		t.on, t.channel, t.pan, t.short_addr, ieee,
+		(unsigned int)(pairing_open() ? (left + 999) / 1000 : 0));
+	for (int i = 0; i < MAX_PAIRS; i++) {
+		if (t.pairs[i].used)
+			report_pair(&t.pairs[i]);
+	}
+}
+
+void target_init(void)
+{
+	uint32_t id0 = nrf_ficr_deviceid_get(NRF_FICR, 0);
+	uint32_t id1 = nrf_ficr_deviceid_get(NRF_FICR, 1);
+
+	/* EUI-64 from the chip ID, stored in over-the-air order. */
+	sys_put_le32(id0, t.ieee);
+	t.ieee[4] = id1 & 0xff;
+	t.ieee[5] = 0x36;
+	t.ieee[6] = 0xce;
+	t.ieee[7] = 0xf4;
+	t.pan = (uint16_t)((id1 >> 8) & 0x7fff) | 0x0100;
+	t.short_addr = 0x0000;
+	sys_rand_get(&t.tx_counter, sizeof(t.tx_counter));
+	t.tx_counter &= 0x00ffffff;
+}

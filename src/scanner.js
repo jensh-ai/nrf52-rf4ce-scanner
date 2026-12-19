@@ -35,6 +35,20 @@ export function parseLine(line) {
 			reply.error = text.slice(6);
 		} else if (text.startsWith('ok ')) {
 			reply.ok = text.slice(3);
+		} else if (text.startsWith('tx ')) {
+			// Frame sent by the firmware in target mode: "tx <hex> err=<n>"
+			const [, hexText, err] = text.split(' ');
+			reply.tx = { psdu: fromHex(hexText), err: Number(err?.split('=')[1]) };
+		} else if (text.startsWith('target ')) {
+			// "target <event> key=value ..." or "target on=1 channel=15 ..."
+			const words = text.slice(7).split(' ');
+			reply.target = { event: words[0].includes('=') ? 'state' : words[0], fields: {} };
+			for (const w of words) {
+				const i = w.indexOf('=');
+				if (i > 0) {
+					reply.target.fields[w.slice(0, i)] = w.slice(i + 1);
+				}
+			}
 		}
 		return reply;
 	}

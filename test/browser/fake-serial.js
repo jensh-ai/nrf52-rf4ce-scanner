@@ -1,6 +1,6 @@
 // Replaces navigator.serial with a port that behaves like the scanner
-// firmware and plays back window.__demoLines (see demo-lines.js) once the
-// page starts a scan. Inject before the page scripts, e.g. with Playwright's
+// firmware and plays back window.__demoLines (see demo-lines.js): .scan once
+// the page starts a scan, .target once it opens pairing in box mode. Inject before the page scripts, e.g. with Playwright's
 // page.add_init_script().
 
 (() => {
@@ -11,8 +11,8 @@
 
 	const emit = (text) => controller?.enqueue(enc.encode(text + '\n'));
 
-	function play() {
-		const lines = window.__demoLines ?? [];
+	function play(name) {
+		const lines = window.__demoLines?.[name] ?? [];
 		lines.forEach((l, i) => setTimeout(() => emit(l), 200 + 150 * i));
 	}
 
@@ -23,11 +23,18 @@
 		} else if (name === 'scan') {
 			scan = Number(arg);
 			emit(`# ok scan ${arg}`);
-			play();
+			play('scan');
 		} else if (name === 'channel') {
 			channel = Number(arg);
 			scan = 0;
 			emit(`# ok channel ${arg}`);
+		} else if (name === 'target') {
+			// The demo script carries the firmware's own answers.
+			if (arg === 'pair') {
+				play('target');
+			} else if (arg === 'status') {
+				emit('# target on=0 channel=15 pan=0x1a2b short=0x0000 ieee=f4:ce:36:c3:11:22:33:44 pairing=0');
+			}
 		} else if (name === 'status') {
 			emit(`# status channel=${channel} scan=${scan} running=1 received=0 dropped=0 overflow=0`);
 		} else {

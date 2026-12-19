@@ -1,0 +1,68 @@
+/*
+ * Host harness for the target firmware code. Reads commands from stdin:
+ *   rx <hex psdu>    deliver a received frame
+ *   on <channel>     target on
+ *   pair <seconds>   open pairing
+ *   status           target report
+ * Everything the firmware prints (and every transmitted frame as "# tx")
+ * goes to stdout.
+ */
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "target.h"
+#include "usb_serial.h"
+
+static uint32_t rand_state = 12345;
+
+int64_t k_uptime_get(void) { return 1000; }
+
+void sys_rand_get(void *dst, size_t len)
+{
+	uint8_t *p = dst;
+	for (size_t i = 0; i < len; i++) {
+		rand_state = rand_state * 1103515245 + 12345;
+		p[i] = rand_state >> 16;
+	}
+}
+
+void usb_serial_printf(const char *fmt, ...)
+{
+	va_list ap;
+	va_start(ap, fmt);
+	vprintf(fmt, ap);
+	va_end(ap);
+	printf("\n");
+}
+
+int radio_set_channel(uint8_t channel) { (void)channel; return 0; }
+int radio_set_identity(uint16_t pan, uint16_t s, const uint8_t ieee[8], bool ack) { (void)pan; (void)s; (void)ieee; (void)ack; return 0; }
+int radio_tx(const uint8_t *psdu, size_t len) { (void)psdu; (void)len; return 0; }
+
+int main(void)
+{
+	char line[1024];
+
+	target_init();
+	while (fgets(line, sizeof(line), stdin)) {
+		line[strcspn(line, "\r\n")] = 0;
+		if (!strncmp(line, "rx ", 3)) {
+			struct rx_frame f = { .lqi = 200, .channel = 15 };
+			const char *h = line + 3;
+			f.len = strlen(h) / 2;
+			for (int i = 0; i < f.len; i++)
+				sscanf(h + 2 * i, "%2hhx", &f.psdu[i]);
+			target_handle(&f);
+		} else if (!strncmp(line, "on ", 3)) {
+			target_on(atoi(line + 3));
+		} else if (!strncmp(line, "pair ", 5)) {
+			target_open_pairing(atoi(line + 5));
+		} else if (!strcmp(line, "status")) {
+			target_report();
+		}
+		fflush(stdout);
+	}
+	return 0;
+}

@@ -11,4 +11,7 @@ target_sources(app PRIVATE
 	src/radio.c
 	src/usb_serial.c
 	src/led.c
+	src/ccm.c
+	src/mac.c
+	src/target.c
 )
