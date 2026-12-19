@@ -279,3 +279,15 @@ remote cannot be reached on channel 15 for its whole seed timeout. Open
 power instead of nwkcMaxSecCmdTxPower? a vendor specific procedure of the
 original box?) and only waits for the timeout. 1.3.6 adds `target seedhop`
 (retries on channels 15, 20, 25) and `target power`.
+
+With 1.3.6: `seedhop on` (16 tries of seed 1 cycling over 15, 20, 25): no
+acknowledgement. `power -15`: seed 0 acknowledged at the second try, seed 1
+not. One try for seed 1, then at once a scan over all channels (20 ms
+each) until the end of the round: **no frame from the remote on any
+channel** until its end-of-round broadcast (seen on channel 25). So after
+seed 0 the remote is silent and does not listen; it does not move to
+another channel. Most likely it rejects something at seed 0 (or the pair
+response, processed by then) and only waits for its timeout
+(**unverified**). Not tried yet: other addresses in the pair response
+(`target addr`), other node capabilities or vendor together with the user
+string, the sweep variants after step 6.

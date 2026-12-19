@@ -41,14 +41,13 @@ the original Horizon box is not available, and then read its key presses.
 
 ## Next step
 
-Firmware 1.3.6. Up to 1.3.5 the remote acknowledges the pair response and
-key seed 0 and then cannot be reached on channel 15 until its seed timeout
-(`docs/protocols/rf4ce.md`). Try, each with `target sweep 6` and one press
-of the pairing key: `target seedhop on` (watch for `# target channel=`),
-then `target power -15` (and lower). Expect `# target paired ...
-verified=0`, then `verified=1` after the remote's ping. Without success: a
-capture of the original box pairing would be needed, or try the other
-sweep variants that make the remote send a pair request.
+With 1.3.6 neither channel hopping nor reduced power helps; after seed 0
+the remote is silent on all channels until its timeout
+(`docs/protocols/rf4ce.md`). Next, each with `target sweep 6` (or the
+user string set by hand) and one press: other addresses
+(`target addr 1234 5678`), node capabilities 0x0f with the user string,
+vendor Samsung with the user string, sweep steps 7-10 (`target sweep 7`).
+A capture of the original box pairing would settle it.
 
 ## Working setup
 
