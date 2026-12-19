@@ -193,3 +193,29 @@ order (everything not listed mirrors the controller):
 
 Already tried by hand without success: mirrored vendor (UEIC), Samsung
 vendor alone.
+
+### Sweep result (firmware 1.3.0, 2026-12-19)
+
+Steps 0–5 (about 30 acknowledged responses each, step 0 only for the end of
+a round): no pair request. Step 6 `user-model` (user string `SMT-G7400`,
+everything else mirrored, node capabilities 0x07): the remote sends a
+**pair request**, reproducibly, the second time right after the first
+discovery response. Steps 7–10 were not tried, the sweep stops at a hit.
+Whether the model name matters or any user string does is **unverified**.
+
+The pair request (MAC: long addresses, to the target's PAN and EUI-64,
+from PAN 0xffff): source network address 0xfffe, the same node info as in
+the discovery request, key exchange transfer count **0x24** (37 key seeds).
+
+Both attempts then failed on timing, not content:
+
+1. Pair response acknowledged, key seed 0 acknowledged, key seed 1 not
+   acknowledged in four tries sent back to back (about 30 ms).
+2. Pair response (sent 4 ms after the pair request, one try) not
+   acknowledged.
+
+After a failure the remote ends the round about 200 ms later with its
+vendor broadcast (`01 e0 0f 1b 00 00`) and does not repeat the pair request.
+Firmware 1.3.1 therefore retries pair response and each key seed up to 16
+times with 10 ms pauses, a seed with the same content on every try
+(**unverified** whether this is enough).

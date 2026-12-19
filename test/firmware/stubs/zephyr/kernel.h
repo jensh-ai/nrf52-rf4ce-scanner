@@ -9,4 +9,5 @@
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 typedef struct { int64_t ms; } k_timeout_t;
 int64_t k_uptime_get(void);
+static inline int32_t k_msleep(int32_t ms) { (void)ms; return 0; }
 #endif

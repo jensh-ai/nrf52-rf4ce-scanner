@@ -10,35 +10,39 @@ Pair the Horizon remote (Samsung KWR153703, made by UEI as URC184210,
 GreenPeak radio, profiles ZID + ZRC 1.0) with the scanner in box mode, since
 the original Horizon box is not available, and then read its key presses.
 
-## State (firmware 1.3.0)
+## State (firmware 1.3.1)
 
 - Sniffing works on real hardware: discovery requests, the remote's vendor
   broadcasts and its secured data frames to the old box are received.
-- Box mode works on real hardware up to the discovery response: the remote
-  **acknowledges** the responses (MAC ACK) but never sends a pair request.
-  It rejects the content, not the timing.
-- Tried by hand without success: mirrored vendor (0x10EF "UEIC"), vendor
-  Samsung (0x0003 "SAMSUNG"), on channels 15 and 20.
-- Pairing, key seeds, ping verification and decryption in box mode are only
-  tested on the host (`test/firmware.test.js`), not with the real remote.
-- No infrared is involved as far as observed (no IR seen from the remote).
+- The sweep (2026-12-19, firmware 1.3.0) found a response the remote
+  accepts: step 6 `user-model` (user string `SMT-G7400`) makes it send a
+  **pair request**, reproducibly. Steps 0–5 do not; 7–10 were not tried.
+- Pairing then failed on timing: once key seed 1 was not acknowledged
+  (after the pair response and seed 0 were), once already the pair
+  response. 1.3.0 retried without a pause; the remote gives up about 200 ms
+  after a failure. Details in `docs/protocols/rf4ce.md`.
+- Firmware 1.3.1 retries pair response and key seeds up to 16 times with
+  10 ms pauses and prints `# tx` lines in full. **Not yet tested** with the
+  remote.
+- Key seeds, ping verification and decryption are only tested on the host
+  (`test/firmware.test.js`).
+- After flashing 1.3.0 the radio once received nothing (`received=0`,
+  channel stuck while scanning) until a reset; check reception first.
+- The first command after opening the port is rejected with
+  `# error unknown command #` (stray bytes on open?); send a harmless one
+  first.
+- `npm test`: the CCM* test fails with `ERR_OSSL_TAG_NOT_SET` on the
+  current Node/OpenSSL, independent of the firmware changes.
 
 ## Next step
 
-Run `target sweep` (app: Box mode → Start box mode & pair → Sweep variants).
-The user holds the remote's pairing key (circular arrows, bottom right of
-the keyboard side, about 10 s) once per variant; a discovery round lasts
-about 30 s. Watch for `# target sweep hit`. If no variant works, ideas in
-order:
-
-1. Answer the remote's vendor broadcast (`01 e0 0c 1b 00 00` before, `01 e0
-   0f 1b 00 00` after each discovery round, vendor 0x10EF, profile ZRC 1.0);
-   its meaning is unknown.
-2. Make the target's EUI-64 configurable (currently Nordic-style
-   `f4:ce:36:…`); the remote might filter on the target's address prefix.
-3. Respond on the other channels the remote cycles through (it sends about
-   five discovery requests per second, presumably on five channels; seen on
-   11, 15, 20 and 26).
+Flash 1.3.1, check that key presses are received, then `target sweep 6`
+and hold the remote's pairing key once (circular arrows, bottom right of
+the keyboard side, about 10 s). Expect `# target paired ... verified=0`,
+then `verified=1` after the remote's first secured ping. If seeds still
+fail, look at where in the 37 seeds it stops (the `# tx ... err=` lines)
+and try longer pauses. Afterwards find out whether any user string works
+or only the model name.
 
 ## Working setup
 

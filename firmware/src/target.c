@@ -31,7 +31,13 @@
 #define MIC_LEN		4
 #define KEY_LEN		16
 #define KEY_SEED_LEN	80
-#define SEED_TRIES	4
+/*
+ * Pair response and key seeds: the Horizon remote often misses a frame sent
+ * right after its own, so retry with a pause. It gives up about 200 ms after
+ * an unacknowledged pair response (unverified how long it waits for seeds).
+ */
+#define CMD_TRIES	16
+#define CMD_RETRY_MS	10
 #define SECURITY_LEVEL	0x05
 
 #define NWK_DATA	1
@@ -332,6 +338,21 @@ static int send_nwk(const struct mac_addr *dst, uint8_t type, int profile,
 	return err;
 }
 
+/* Send a NWK command, retrying with a pause until it is acknowledged. */
+static int send_cmd_retry(const struct mac_addr *dst, const uint8_t *body, size_t len)
+{
+	int err = -EIO;
+
+	for (int try = 0; try < CMD_TRIES; try++) {
+		if (try)
+			k_msleep(CMD_RETRY_MS);
+		err = send_nwk(dst, NWK_CMD, -1, body, len, NULL);
+		if (!err)
+			break;
+	}
+	return err;
+}
+
 static struct mac_addr long_dst(const uint8_t ieee[8], uint16_t pan)
 {
 	struct mac_addr a = { .mode = MAC_ADDR_LONG, .pan = pan };
@@ -401,12 +422,9 @@ static int send_key_seeds(struct pair *p, uint8_t count)
 	for (int seq = 0; seq < count; seq++) {
 		body[0] = CMD_KEY_SEED;
 		body[1] = (uint8_t)seq;
-		for (int try = 0; try < SEED_TRIES; try++) {
-			sys_rand_get(body + 2, KEY_SEED_LEN);
-			err = send_nwk(&dst, NWK_CMD, -1, body, sizeof(body), NULL);
-			if (!err)
-				break;
-		}
+		/* Same content on every try: the remote may have got a seed whose ACK was lost. */
+		sys_rand_get(body + 2, KEY_SEED_LEN);
+		err = send_cmd_retry(&dst, body, sizeof(body));
 		if (err)
 			return err;
 		for (int i = 0; i < KEY_SEED_LEN; i++)
@@ -468,7 +486,7 @@ static void handle_pair_request(const struct mac_frame *f, const uint8_t *body, 
 	n += put_node_info(rsp + n, &t.info);
 
 	dst = long_dst(f->src.ieee, f->src.pan);
-	err = send_nwk(&dst, NWK_CMD, -1, rsp, n, NULL);
+	err = send_cmd_retry(&dst, rsp, n);
 	if (err) {
 		usb_serial_printf("# target pair response not acknowledged: %d", err);
 		p->used = false;
