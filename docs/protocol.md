@@ -106,7 +106,9 @@ them; on air they are little endian.
 Since firmware 1.6.0 the scanner is a USB composite device: the CDC ACM
 serial port for this protocol plus a HID keyboard and consumer control.
 Data frames from paired remotes become HID reports (`firmware/src/keys.c`):
-ZID keyboard reports are forwarded as they are, ZRC 1.0 keys (HDMI-CEC
+ZID keyboard reports are forwarded as they are (symbol keys arrive as
+German-layout combinations such as AltGr+Q for `@`, so the host needs a
+German layout), ZRC 1.0 keys (HDMI-CEC
 codes) are mapped: arrows, Select/OK/Enter → Enter, Exit → Escape, digits,
 Channel up/down → Page Up/Down, colour keys F1–F4 → F1–F4 as keyboard keys;
 Power, volume, mute and transport keys as consumer controls; Root menu →

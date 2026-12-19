@@ -146,7 +146,7 @@ test('key frames become USB HID reports', { skip: !built && 'gcc or OpenSSL head
 	const frame = (profile, hex) => `rx ${toHex(macData(0x0001, 0x0000,
 		concatBytes([nwkHeader({ type: 1, counter: counter++, profile }), fromHex(hex)]), { pan }))}`;
 	const out = run(['on 15', 'pair 60', 'horizon', `rx ${toHex(discoveryRequest())}`, `rx ${toHex(pair)}`,
-		frame(2, '05010220140000000000'),	// Shift+Q
+		frame(2, '05010220140000000000'),	// right Shift+Q
 		frame(1, '0121'), frame(1, '0221'),	// 1 held with Shift+Q
 		frame(2, '05010200000000000000'),	// Q released
 		frame(1, '0321'),			// 1 released
