@@ -291,3 +291,29 @@ response, processed by then) and only waits for its timeout
 (**unverified**). Not tried yet: other addresses in the pair response
 (`target addr`), other node capabilities or vendor together with the user
 string, the sweep variants after step 6.
+
+### Unsecured pairing works (firmware 1.3.6, 2026-12-19)
+
+Response with user string `SMT-G7400` and node capabilities **0x03** (no
+security bit), everything else mirrored (`target user SMT-G7400`,
+`target caps 03`, `target pair 600`): the remote sends a pair request, the
+pair response is acknowledged, there are no key seeds and pairing succeeds
+(`secured=0`). Right after it the remote sends its vendor broadcast with
+`01 e0 0e 1b 00 00` (after failed rounds `0f`, before a round `0c`; so
+`0e` probably means success, **unverified**).
+
+From then on the remote sends its key presses **unsecured to the target**:
+MAC data frame, PAN ID compression, short addresses, PAN 0x496d (the
+target's), from 0x0001 (allocated) to 0x0000, acknowledgement requested.
+NWK frame control 0x29 (data) or 0x2b (vendor data), reserved bit 5 set.
+Verified by pressing known keys:
+
+| Keys | Profile | Payload | Meaning |
+|---|---|---|---|
+| Keyboard side, A B C | 0x02 ZID | `05 01 02 00 04 00 00 00 00 00`, then the same with `00` | HID keyboard usage (A = 0x04, B = 0x05, C = 0x06) at offset 4, then release (all zero). The leading `05 01 02 00` is not decoded yet |
+| Front, 1 2 3 | 0x01 ZRC 1.0 | `01 21`, `02 21` (repeated while held), `03 21` | User control pressed / repeated / released, HDMI-CEC code (1 = 0x21) |
+| OK | 0x01 ZRC 1.0 | `01 2b` ... `03 2b` | CEC 0x2B (Enter); the remote's "Box" LED blinks |
+| Vol+ | 0x01, vendor 0x10EF | `04 nn 00 41 01` three times, 0.5 s apart, `nn` counting up | The "TV" LED blinks: volume goes to the TV (presumably infrared) and the box only gets this notice with CEC 0x41 (Volume Up) about 1 s later (**unverified** meaning) |
+
+Each key frame is sent once when acknowledged; occasionally the same frame
+(same NWK frame counter) appears twice.

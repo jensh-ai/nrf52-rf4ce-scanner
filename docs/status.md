@@ -10,6 +10,15 @@ Pair the Horizon remote (Samsung KWR153703, made by UEI as URC184210,
 GreenPeak radio, profiles ZID + ZRC 1.0) with the scanner in box mode, since
 the original Horizon box is not available, and then read its key presses.
 
+## Result (2026-12-19)
+
+The remote pairs with the scanner **without security** and then sends
+every key press to it: firmware 1.3.6, `target on 15`, `target user
+SMT-G7400`, `target caps 03`, `target pair 600`, hold the pairing key.
+Keyboard side arrives as ZID (HID usages), front keys as ZRC 1.0 (CEC
+codes), volume as a UEI vendor notice. Details in
+`docs/protocols/rf4ce.md`. Secured pairing still fails after key seed 0.
+
 ## State (firmware 1.3.6)
 
 - Sniffing works on real hardware: discovery requests, the remote's vendor
@@ -41,13 +50,13 @@ the original Horizon box is not available, and then read its key presses.
 
 ## Next step
 
-With 1.3.6 neither channel hopping nor reduced power helps; after seed 0
-the remote is silent on all channels until its timeout
-(`docs/protocols/rf4ce.md`). Next, each with `target sweep 6` (or the
-user string set by hand) and one press: other addresses
-(`target addr 1234 5678`), node capabilities 0x0f with the user string,
-vendor Samsung with the user string, sweep steps 7-10 (`target sweep 7`).
-A capture of the original box pairing would settle it.
+- Firmware: report unsecured data frames from a paired controller as
+  `# target data` (today only the raw `psdu:` lines show them), and make
+  the unsecured response a sweep variant or the default.
+- App: decode ZID keyboard reports and ZRC CEC codes into key names.
+- Decode the `05 01 02 00` header of the ZID frames and the UEI vendor
+  frames (`04 nn 00 <cec> 01`).
+- Optional: why secured pairing stops after key seed 0.
 
 ## Working setup
 
