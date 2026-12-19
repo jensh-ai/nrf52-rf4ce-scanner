@@ -66,6 +66,13 @@ application (the radio and USB setup is in `firmware/boards/nice_nano.overlay`).
 
 ## Build and flash
 
+The current firmware is built by GitHub Actions on every push and published
+with the app: **[download the UF2](https://jensh-ai.github.io/nrf52-rf4ce-scanner/firmware/nrf52-rf4ce-scanner-nice_nano.uf2)**
+(the app shows the version). Double-tap reset on the nice!nano, copy the
+file to the `NICENANO` drive, then reset or unplug it once.
+
+To build it yourself:
+
 Requires podman. The image `localhost/zephyr-nrf52:v4.0.0`
 (`containers/zephyr-nrf52`) is created on first use and is generic, so other
 nRF52 Zephyr projects can share it:

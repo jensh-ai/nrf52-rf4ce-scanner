@@ -499,11 +499,32 @@ function savePcap() {
 	setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+// ---- firmware download -------------------------------------------------
+
+// The Pages build puts the current firmware next to the app
+// (.github/workflows/build.yml); a local checkout has none.
+async function showFirmwareDownload() {
+	try {
+		const res = await fetch('firmware/version.json', { cache: 'no-cache' });
+		if (!res.ok) {
+			return;
+		}
+		const info = await res.json();
+		const link = $('firmware-link');
+		link.href = `firmware/${info.file}`;
+		link.textContent = `version ${info.version} (${info.commit}, UF2)`;
+		$('firmware-download').hidden = false;
+	} catch {
+		// No firmware published here.
+	}
+}
+
 // ---- wiring ------------------------------------------------------------
 
 function init() {
 	fillChannels();
 	fillTargetChannels();
+	showFirmwareDownload();
 	showSupport();
 	loadKeys();
 	renderKeys();

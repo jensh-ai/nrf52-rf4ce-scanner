@@ -63,13 +63,52 @@ export function keySeed(sequence, seed) {
 	return concatBytes([nwkHeader({ type: 2 }), Uint8Array.of(0x06, sequence), seed]);
 }
 
-// Reference CCM* encryption with Node's OpenSSL, independent of src/.
+// Reference CCM encryption (RFC 3610, L = 2), written straight from the RFC
+// on top of single-block AES, independent of src/. OpenSSL's own CCM mode
+// is not used: its behaviour (e.g. with empty plaintext) differs between
+// versions.
+function aesBlock(key, block) {
+	const c = createCipheriv('aes-128-ecb', key, null);
+	c.setAutoPadding(false);
+	return Uint8Array.from(Buffer.concat([c.update(block), c.final()]));
+}
+
+export function ccmEncrypt(key, nonce, aad, plain, micLength) {
+	const block = (b) => aesBlock(key, b);
+	const pad = (b) => (b.length % 16 ? concatBytes([b, new Uint8Array(16 - (b.length % 16))]) : b);
+	const ctrBlock = (i) => Uint8Array.of(0x01, ...nonce, i >> 8, i & 0xff);
+
+	const b0 = Uint8Array.of((aad.length ? 0x40 : 0) | (((micLength - 2) / 2) << 3) | 0x01, ...nonce,
+		plain.length >> 8, plain.length & 0xff);
+	const parts = [b0];
+	if (aad.length) {
+		parts.push(pad(Uint8Array.of(aad.length >> 8, aad.length & 0xff, ...aad)));
+	}
+	parts.push(pad(plain));
+	const data = concatBytes(parts);
+	let x = new Uint8Array(16);
+	for (let off = 0; off < data.length; off += 16) {
+		x = block(x.map((v, i) => v ^ data[off + i]));
+	}
+
+	const out = new Uint8Array(plain.length + micLength);
+	for (let off = 0; off < plain.length; off += 16) {
+		const s = block(ctrBlock(off / 16 + 1));
+		for (let i = 0; i < 16 && off + i < plain.length; i++) {
+			out[off + i] = plain[off + i] ^ s[i];
+		}
+	}
+	const s0 = block(ctrBlock(0));
+	for (let i = 0; i < micLength; i++) {
+		out[plain.length + i] = x[i] ^ s0[i];
+	}
+	return out;
+}
+
+// Secured RF4CE NWK frame: header followed by ciphertext and 4-byte MIC.
 export function encryptNwk(key, header, plaintext, srcIeee, dstIeee) {
 	const counter = header.subarray(1, 5);
 	const nonce = concatBytes([srcIeee, counter, Uint8Array.of(0x05)]);
 	const aad = concatBytes([header.subarray(0, 1), counter, dstIeee]);
-	const cipher = createCipheriv('aes-128-ccm', key, nonce, { authTagLength: 4 });
-	cipher.setAAD(aad, { plaintextLength: plaintext.length });
-	const ct = concatBytes([cipher.update(plaintext), cipher.final()]);
-	return concatBytes([header, ct, cipher.getAuthTag()]);
+	return concatBytes([header, ccmEncrypt(key, nonce, aad, plaintext, 4)]);
 }

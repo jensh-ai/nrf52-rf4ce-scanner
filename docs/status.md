@@ -50,15 +50,25 @@ codes), volume as a UEI vendor notice. Details in
 - Key seeds, ping verification and decryption are only tested on the host
   (`test/firmware.test.js`).
 - Without a power cycle after flashing the radio may hang (`received=0`,
-  the channel stays put while scanning), even with `hfxo.c`: seen after
-  flashing 1.3.0 and 1.3.3, not after 1.3.1 and 1.3.2. A reset or power
-  cycle fixes it. Check reception (channel changes, frames on key presses)
+  the channel stays put while scanning), even with the HFXO hand-over: seen
+  after flashing 1.3.0 and 1.3.3, not after 1.3.1 and 1.3.2. A reset or
+  power cycle fixes it. Firmware 1.7.0 (`handover.c`) also resets radio,
+  timers, RTC0/RTC2, PPI, event generators, interrupts and the LF clock
+  before any driver starts; whether that fixes the hang is **unverified**:
+  flash 1.7.0 without a power cycle a few times and check reception.
+  Until then: check reception (channel changes, frames on key presses)
   before every test.
-- The first command after opening the port is rejected with
-  `# error unknown command #` (stray bytes on open?); send a harmless one
-  first.
-- `npm test`: the CCM* test fails with `ERR_OSSL_TAG_NOT_SET` on the
-  current Node/OpenSSL, independent of the firmware changes.
+- The first command after opening the port used to be rejected with
+  `# error unknown command #`: the host's tty echoes the firmware's first
+  output lines back before the bridge switches to raw mode. Since 1.7.0
+  the firmware ignores input lines that start with `#` or `psdu:`.
+- `npm test` no longer uses OpenSSL's CCM mode (it failed with
+  `ERR_OSSL_TAG_NOT_SET` on newer OpenSSL); the tests use a reference CCM
+  checked against the RFC 3610 test vector.
+- GitHub Actions (`.github/workflows/build.yml`) builds the firmware with
+  `scripts/build.sh`, runs `npm test` and publishes the app plus the
+  firmware on GitHub Pages: `firmware/nrf52-rf4ce-scanner-nice_nano.uf2`
+  (latest) and `firmware/version.json` next to `index.html`.
 
 ## Next step
 
@@ -71,6 +81,9 @@ codes), volume as a UEI vendor notice. Details in
 
 ## Working setup
 
+- Firmware builds come from GitHub Actions and are downloaded from the
+  Pages site (link in the app), so a session does not need a local
+  Zephyr toolchain to deliver firmware: push, wait for the workflow.
 - The user flashes new firmware (UF2 copy), then power-cycles or resets
   the board (see the radio hang above). A session in a container
   gets the running scanner as `/dev/ttyACM0` via `podman --device`; the

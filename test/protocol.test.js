@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createCipheriv, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 
 import { parseMac } from '../src/protocol/ieee802154.js';
 import { ccmDecrypt } from '../src/protocol/ccm.js';
@@ -8,7 +8,7 @@ import { looksLikeRf4ce, parseNwkHeader, parseCommand, parseProfile, PROFILE } f
 import { SecurityContext, deriveLinkKey, parseEui64 } from '../src/protocol/security.js';
 import { decodeFrame } from '../src/protocol/decoder.js';
 import { concatBytes, eui64Text, fromHex, toHex } from '../src/util/bytes.js';
-import { CONTROLLER, TARGET, PAN, macData, nwkHeader, pairRequest, pairResponse, keySeed, encryptNwk } from './helpers.js';
+import { CONTROLLER, TARGET, PAN, macData, nwkHeader, pairRequest, pairResponse, keySeed, encryptNwk, ccmEncrypt } from './helpers.js';
 
 test('802.15.4 data frame with short addresses and PAN ID compression', () => {
 	const mac = parseMac(macData(0x0001, 0x0002, Uint8Array.of(0xaa, 0xbb), { seq: 7 }));
@@ -34,15 +34,21 @@ test('802.15.4 ack and truncated frames', () => {
 	assert.ok(parseMac(Uint8Array.of(0x41, 0xcc, 0x01, 0x34)).error);
 });
 
-test('CCM* decryption matches OpenSSL AES-128-CCM with a 4 byte MIC', async () => {
+test('reference CCM matches RFC 3610 packet vector #1', () => {
+	const key = Uint8Array.from({ length: 16 }, (_, i) => 0xc0 + i);
+	const nonce = Uint8Array.from([0x00, 0x00, 0x00, 0x03, 0x02, 0x01, 0x00, 0xa0, 0xa1, 0xa2, 0xa3, 0xa4, 0xa5]);
+	const packet = Uint8Array.from({ length: 31 }, (_, i) => i);
+	const out = ccmEncrypt(key, nonce, packet.subarray(0, 8), packet.subarray(8), 8);
+	assert.equal(toHex(out), '588c979a61c663d2f066d0c2c0f989806d5f6b61dac38417e8d12cfdf926e0');
+});
+
+test('CCM* decryption matches the reference CCM with a 4 byte MIC', async () => {
 	for (const len of [0, 1, 15, 16, 17, 40]) {
 		const key = randomBytes(16);
 		const nonce = randomBytes(13);
 		const aad = randomBytes(13);
 		const plain = randomBytes(len);
-		const cipher = createCipheriv('aes-128-ccm', key, nonce, { authTagLength: 4 });
-		cipher.setAAD(aad, { plaintextLength: len });
-		const ct = concatBytes([cipher.update(plain), cipher.final(), cipher.getAuthTag()]);
+		const ct = ccmEncrypt(key, nonce, aad, plain, 4);
 
 		const out = await ccmDecrypt(key, nonce, aad, ct, 4);
 		assert.ok(out, `length ${len}`);

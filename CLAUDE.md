@@ -27,9 +27,14 @@ and a browser frontend served by GitHub Pages.
   mode with auto-ACK off. Box mode is saved in flash and resumes at boot
   (`firmware/src/store.c`); pairing never reopens by itself. `test/firmware/` builds `target.c`, `ccm.c` and
   `mac.c` for the host against stubs; keep them free of other Zephyr APIs
-- `firmware/src/hfxo.c` stops the crystal oscillator the UF2 bootloader
-  leaves running; without it the radio gets no clock after flashing until a
+- `firmware/src/handover.c` puts back what the UF2 bootloader leaves
+  running (crystal oscillator, LF clock, radio, timers, PPI, interrupts);
+  without the HFXO part the radio gets no clock after flashing until a
   reset. Keep it
+- `.github/workflows/build.yml` builds the firmware with `scripts/build.sh`,
+  runs `npm test` and deploys the app with the firmware to GitHub Pages
+  (Pages source: GitHub Actions). Keep the site self-contained: only
+  `index.html`, `styles.css`, `src/` and `firmware/` are published
 - Line protocol changes need firmware, `src/scanner.js`,
   `test/browser/fake-serial.js` and `docs/protocol.md` updated together
 - Protocol knowledge goes into `docs/protocols/` together with the code.

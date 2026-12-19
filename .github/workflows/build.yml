@@ -1,0 +1,74 @@
+# Builds the firmware, runs the tests and publishes the web app together
+# with the firmware (UF2) on GitHub Pages.
+# Pages source must be set to "GitHub Actions" (Settings > Pages).
+name: Build and publish
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: OpenSSL headers for the firmware host test
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libssl-dev
+      - run: npm test
+
+  firmware:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build (podman image from containers/zephyr-nrf52, fails on warnings)
+        run: scripts/build.sh
+      - name: Name the image
+        run: |
+          version=$(sed -n 's/^#define VERSION\t*"\(.*\)"/\1/p' firmware/src/main.c)
+          test -n "$version"
+          mkdir -p out
+          cp firmware/build/zephyr/zephyr.uf2 "out/nrf52-rf4ce-scanner-nice_nano-$version.uf2"
+          cp firmware/build/zephyr/zephyr.uf2 out/nrf52-rf4ce-scanner-nice_nano.uf2
+          printf '{"version":"%s","commit":"%s","date":"%s","file":"nrf52-rf4ce-scanner-nice_nano-%s.uf2"}\n' \
+            "$version" "${GITHUB_SHA::7}" "$(date -u +%Y-%m-%dT%H:%MZ)" "$version" > out/version.json
+          cat out/version.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: out/
+
+  pages:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [test, firmware]
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: firmware
+          path: _site/firmware
+      - name: Assemble the site
+        run: cp -r index.html styles.css src _site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4

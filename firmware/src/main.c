@@ -21,7 +21,7 @@
 #include "target.h"
 #include "usb_serial.h"
 
-#define VERSION		"1.6.0"
+#define VERSION		"1.7.0"
 #define DEFAULT_DWELL_MS	300
 #define DEFAULT_TARGET_CHANNEL	15
 #define DEFAULT_PAIR_SECONDS	60
@@ -462,13 +462,30 @@ static void handle_target(const char *sub, char *rest)
 	}
 }
 
+/*
+ * Lines the firmware itself sends. Right after opening, before the host has
+ * switched its tty to raw mode, the kernel's line discipline echoes them
+ * back; they are not commands.
+ */
+static bool is_own_output(const char *line)
+{
+	while (*line == ' ' || *line == '\t')
+		line++;
+	return line[0] == '#' || !strncmp(line, "psdu:", 5);
+}
+
 static void handle_command(char *line)
 {
-	char *cmd = next_word(&line);
-	char *arg = next_word(&line);
-	/* line now points behind the second word */
+	char *cmd;
+	char *arg;
 	unsigned long value;
 	int err;
+
+	if (is_own_output(line))
+		return;
+	cmd = next_word(&line);
+	arg = next_word(&line);
+	/* line now points behind the second word */
 
 	if (!cmd)
 		return;

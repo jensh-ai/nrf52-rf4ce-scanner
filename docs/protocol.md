@@ -72,6 +72,9 @@ them; on air they are little endian.
 
 ## Host → device
 
+Input lines starting with `#` or `psdu:` are ignored: they are the
+firmware's own output echoed back by a host tty that is not yet in raw mode.
+
 | Command | Effect |
 |---|---|
 | `channel <11-26>` | Listen on one channel; ends a scan |
