@@ -321,6 +321,8 @@ Each key frame is sent once when acknowledged; occasionally the same frame
 
 Firmware 1.4.0 reports these frames as `# target data ... secured=0`; the
 app decodes the ZID keyboard report (HID usages, `src/protocol/hid.js`),
-ZRC 1.0 keys (CEC codes) and the UEI notice. The ZID header `05 01 02` and
-the modifier byte at offset 3 are **unverified** (no modifier key pressed
-yet).
+ZRC 1.0 keys (CEC codes) and the UEI notice. Verified with 1.4.0: offset 3
+is the HID modifier byte (AltGr+Q = `40 14`, Shift+8 = `20 25`, i.e. the
+remote's Shift key reports as right Shift), Caps Lock arrives as usage
+0x39; the colour keys come over ZRC 1.0 as CEC F1-F4 (blue 0x71, red 0x72,
+green 0x73, yellow 0x74). The ZID header `05 01 02` is still **unverified**.

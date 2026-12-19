@@ -385,9 +385,9 @@ function parseZrc20Actions(body) {
 
 // ZID frame as sent by the Horizon remote's keyboard side (verified on real
 // hardware by pressing known letters): 05 01 02, then a keyboard report of
-// modifier byte and six key usages. The meaning of the first three bytes
-// (presumably command, report type input, report ID) is **unverified**, as is
-// the modifier byte (always 0 so far).
+// modifier byte (verified: AltGr = 0x40, Shift = 0x20) and six key usages.
+// The meaning of the first three bytes (presumably command, report type
+// input, report ID) is **unverified**.
 function parseZid(body) {
 	const out = { profile: 'ZID', command: `Command ${hex(body[0] & 0x0f)}`, payload: toHex(body) };
 	if (body.length !== 10 || body[0] !== 0x05 || body[1] !== 0x01 || body[2] !== 0x02) {
