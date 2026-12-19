@@ -248,3 +248,25 @@ nothing. Open (**unverified**): it switches addresses with seed 0, or it
 expects the seeds without acknowledgement request. Firmware 1.3.4 can
 address seed 0 and the others differently and send seeds without ACK
 request (`target seeds <seed 0> <others>`, `target seedack off`).
+
+With 1.3.4: seed 0 long on PAN 0xffff, the others short or long on the
+target's PAN: seed 1 not acknowledged either. Without acknowledgement
+request (10 ms gap) the firmware aborted on a busy channel (`-16`, CCA)
+after seeds 3 and 23; no ping from the remote.
+
+The RF4CE specification (ZigBee document 094945r00ZB, 2009, public)
+settles part of this:
+
+- Key seeds (Table 42): source and destination long, destination PAN
+  0xffff, acknowledgement requested, transmit power at most
+  nwkcMaxSecCmdTxPower; `macMaxFrameRetries` 0 during the transfer, a
+  seed without acknowledgement is resent with the same sequence number and
+  new random data (3.5.11.1). That is what `target seeds long` does.
+- The controller waits (n + 1) × nwkcMaxKeySeedWaitTime for all seeds
+  (3.5.11.2); with n = 36 and 60 ms (3750 symbols in the Microchip ASF
+  stack) that is 2.2 s, matching the 2.33 s after which the remote ends
+  the round.
+- The pair response's NWK frame control must carry the **channel
+  designator of the target's base channel** (3.3.4.1; 1 for channel 15).
+  Firmware up to 1.3.4 sent 0 ("not specified"). 1.3.5 sets it. Whether
+  this is what made the remote leave after seed 0 is **unverified**.

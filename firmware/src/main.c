@@ -19,7 +19,7 @@
 #include "target.h"
 #include "usb_serial.h"
 
-#define VERSION		"1.3.4"
+#define VERSION		"1.3.5"
 #define DEFAULT_DWELL_MS	300
 #define DEFAULT_TARGET_CHANNEL	15
 #define DEFAULT_PAIR_SECONDS	60

@@ -86,7 +86,7 @@ them; on air they are little endian.
 | `target timing <rsp_ms> <first_ms> <gap_ms> [tries] [retry_ms]` | Pairing timing: pause before the pair response, between pair response and first key seed, between key seeds (each 0–5000 ms); tries per frame (1–255, default 16) and pause between tries (default 10 ms). Defaults `0 0 0 16 10` |
 | `target addr <own hex> [<allocated hex> \| auto]` | Own network (short) address (default 0x0000) and the address the pair response allocates to the controller (`auto`: 0x0001 + table slot) |
 | `target seeds <seed 0> [<other seeds>]` | How key seeds are addressed, each `long` (the controller's long address on its PAN from the pair request, default; 0xffff for the Horizon remote), `long-own` (its long address on the own PAN) or `short` (the allocated short address on the own PAN). One value applies to all seeds |
-| `target seedack on \| off` | `off` sends key seeds without acknowledgement request, once each, with the `target timing` gap in between (default `on`: acknowledged, retried) |
+| `target seedack on \| off` | `off` sends key seeds without acknowledgement request, each once (retried only if the channel is busy), with the `target timing` gap in between (default `on`: acknowledged, retried) |
 | `target profiles <hex bytes> \| auto` | Announced profile IDs, e.g. `0201` for ZID + ZRC 1.0; `auto` mirrors the controller's |
 
 The radio always runs in promiscuous mode, so all frames are reported in

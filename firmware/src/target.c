@@ -345,19 +345,38 @@ static int send_nwk(const struct mac_addr *dst, uint8_t type, int profile,
 	return send_nwk_ar(dst, type, profile, body, len, pair, true);
 }
 
-/* Send a NWK command, retrying with a pause until it is acknowledged. */
-static int send_cmd_retry(const struct mac_addr *dst, const uint8_t *body, size_t len)
+/*
+ * Send a NWK command, retrying with a pause until it is sent (and, with
+ * ack, acknowledged). fcf_extra goes into the NWK frame control field.
+ */
+static int send_cmd_retry(const struct mac_addr *dst, uint8_t fcf_extra,
+	const uint8_t *body, size_t len, bool ack)
 {
 	int err = -EIO;
 
 	for (int try = 0; try < MAX(t.tm.tries, 1); try++) {
 		if (try)
 			k_msleep(t.tm.retry_ms);
-		err = send_nwk(dst, NWK_CMD, -1, body, len, NULL);
+		err = send_nwk_ar(dst, NWK_CMD | fcf_extra, -1, body, len, NULL, ack);
 		if (!err)
 			break;
 	}
 	return err;
+}
+
+/* NWK channel designator (frame control bits 6-7) for the own channel. */
+static uint8_t channel_designator(void)
+{
+	switch (t.channel) {
+	case 15:
+		return 1 << 6;
+	case 20:
+		return 2 << 6;
+	case 25:
+		return 3 << 6;
+	default:
+		return 0;
+	}
 }
 
 static struct mac_addr long_dst(const uint8_t ieee[8], uint16_t pan)
@@ -442,10 +461,7 @@ static int send_key_seeds(struct pair *p, uint8_t count)
 		/* Same content on every try: the remote may have got a seed whose ACK was lost. */
 		sys_rand_get(body + 2, KEY_SEED_LEN);
 		dst = seed_dst(p, seq ? t.tm.seed_addr : t.tm.seed_addr0);
-		if (t.tm.seed_noack)
-			err = send_nwk_ar(&dst, NWK_CMD, -1, body, sizeof(body), NULL, false);
-		else
-			err = send_cmd_retry(&dst, body, sizeof(body));
+		err = send_cmd_retry(&dst, 0, body, sizeof(body), !t.tm.seed_noack);
 		if (err)
 			return err;
 		for (int i = 0; i < KEY_SEED_LEN; i++)
@@ -508,7 +524,8 @@ static void handle_pair_request(const struct mac_frame *f, const uint8_t *body, 
 
 	dst = long_dst(f->src.ieee, f->src.pan);
 	k_msleep(t.tm.rsp_ms);
-	err = send_cmd_retry(&dst, rsp, n);
+	/* The pair response names the target's base channel (spec 3.3.4.1). */
+	err = send_cmd_retry(&dst, channel_designator(), rsp, n, true);
 	if (err) {
 		usb_serial_printf("# target pair response not acknowledged: %d", err);
 		p->used = false;
