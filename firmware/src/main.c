@@ -16,10 +16,11 @@
 
 #include "led.h"
 #include "radio.h"
+#include "store.h"
 #include "target.h"
 #include "usb_serial.h"
 
-#define VERSION		"1.4.0"
+#define VERSION		"1.5.0"
 #define DEFAULT_DWELL_MS	300
 #define DEFAULT_TARGET_CHANNEL	15
 #define DEFAULT_PAIR_SECONDS	60
@@ -524,11 +525,14 @@ int main(void)
 	if (err)
 		return err;
 	radio_scan(DEFAULT_DWELL_MS);
+	/* Restores box mode and the pairing table if they were saved. */
+	store_init();
 
 	for (;;) {
 		bool open = usb_serial_open();
 
 		target_poll();
+		store_poll();
 		if (usb_serial_touch_1200())
 			enter_bootloader();
 

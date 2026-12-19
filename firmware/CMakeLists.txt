@@ -15,4 +15,5 @@ target_sources(app PRIVATE
 	src/mac.c
 	src/target.c
 	src/hfxo.c
+	src/store.c
 )

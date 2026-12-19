@@ -26,7 +26,7 @@
 #include "target.h"
 #include "usb_serial.h"
 
-#define MAX_PAIRS	4
+#define MAX_PAIRS	TARGET_MAX_PAIRS
 #define NWK_HDR_LEN	5
 #define MIC_LEN		4
 #define KEY_LEN		16
@@ -581,6 +581,7 @@ static void handle_pair_request(const struct mac_frame *f, const uint8_t *body, 
 		return;
 	}
 	report_pair(p);
+	target_state_changed();
 }
 
 /* ---- paired operation --------------------------------------------------- */
@@ -660,6 +661,7 @@ static void handle_secured(const struct mac_frame *f, const uint8_t *nwk, size_t
 		if (!p->verified) {
 			p->verified = true;
 			report_pair(p);
+			target_state_changed();
 		}
 		return;
 	}
@@ -717,6 +719,7 @@ void target_handle(const struct rx_frame *rx)
 		if (p) {
 			usb_serial_printf("# target unpaired short=0x%04x", p->short_addr);
 			p->used = false;
+			target_state_changed();
 		}
 		break;
 	}
@@ -738,6 +741,7 @@ int target_on(uint8_t channel)
 		return err;
 	t.channel = channel;
 	t.on = true;
+	target_state_changed();
 	return 0;
 }
 
@@ -747,6 +751,7 @@ void target_off(void)
 	radio_set_identity(t.pan, t.short_addr, t.ieee, false);
 	t.on = false;
 	t.pair_until = 0;
+	target_state_changed();
 }
 
 bool target_is_on(void)
@@ -809,11 +814,59 @@ void target_poll(void)
 void target_set_overrides(const struct target_overrides *o)
 {
 	t.ovr = *o;
+	target_state_changed();
 }
 
 void target_get_overrides(struct target_overrides *o)
 {
 	*o = t.ovr;
+}
+
+void target_export(struct target_saved *s)
+{
+	memset(s, 0, sizeof(*s));
+	s->version = TARGET_SAVED_VERSION;
+	s->on = t.on;
+	s->channel = t.channel;
+	s->tx_counter = t.tx_counter;
+	s->ovr = t.ovr;
+	for (int i = 0; i < MAX_PAIRS; i++) {
+		const struct pair *p = &t.pairs[i];
+		struct target_saved_pair *sp = &s->pairs[s->num_pairs];
+
+		if (!p->used)
+			continue;
+		memcpy(sp->ieee, p->ieee, 8);
+		sp->pan = p->pan;
+		sp->short_addr = p->short_addr;
+		sp->secured = p->secured;
+		sp->verified = p->verified;
+		memcpy(sp->key, p->key, KEY_LEN);
+		s->num_pairs++;
+	}
+}
+
+int target_import(const struct target_saved *s)
+{
+	if (s->version != TARGET_SAVED_VERSION || s->num_pairs > MAX_PAIRS)
+		return -EINVAL;
+	t.ovr = s->ovr;
+	/* Frames sent before the reset may have used counters up to here. */
+	t.tx_counter = s->tx_counter + 0x10000;
+	memset(t.pairs, 0, sizeof(t.pairs));
+	for (int i = 0; i < s->num_pairs; i++) {
+		const struct target_saved_pair *sp = &s->pairs[i];
+		struct pair *p = &t.pairs[i];
+
+		p->used = true;
+		memcpy(p->ieee, sp->ieee, 8);
+		p->pan = sp->pan;
+		p->short_addr = sp->short_addr;
+		p->secured = sp->secured;
+		p->verified = sp->verified;
+		memcpy(p->key, sp->key, KEY_LEN);
+	}
+	return s->on ? target_on(s->channel) : 0;
 }
 
 void target_set_timing(const struct target_timing *tm)
@@ -835,6 +888,7 @@ int target_set_short(uint16_t short_addr)
 void target_forget(void)
 {
 	memset(t.pairs, 0, sizeof(t.pairs));
+	target_state_changed();
 }
 
 void target_report(void)

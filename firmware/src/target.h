@@ -14,6 +14,7 @@
 #include "radio.h"
 
 #define TARGET_USER_LEN	15
+#define TARGET_MAX_PAIRS	4
 
 /*
  * Values the discovery and pair responses announce instead of mirroring
@@ -62,7 +63,38 @@ struct target_timing {
 
 extern const char *const target_seed_names[TARGET_SEEDS_NUM];
 
+/*
+ * What survives a reset (store.c keeps it in flash): box mode, channel,
+ * response overrides and the pairing table. Frame counters of received
+ * frames are not kept; the own transmit counter jumps ahead on restore.
+ */
+struct target_saved_pair {
+	uint8_t ieee[8];
+	uint16_t pan;
+	uint16_t short_addr;
+	uint8_t secured;
+	uint8_t verified;
+	uint8_t key[16];
+};
+
+struct target_saved {
+	uint8_t version;	/* TARGET_SAVED_VERSION */
+	uint8_t on;
+	uint8_t channel;
+	uint8_t num_pairs;
+	uint32_t tx_counter;
+	struct target_overrides ovr;
+	struct target_saved_pair pairs[TARGET_MAX_PAIRS];
+};
+
+#define TARGET_SAVED_VERSION	1
+
 void target_init(void);
+void target_export(struct target_saved *s);
+/* Restores the state; switches box mode on if it was on. */
+int target_import(const struct target_saved *s);
+/* Implemented by store.c: the saved state changed, write it soon. */
+void target_state_changed(void);
 int target_on(uint8_t channel);
 void target_off(void);
 bool target_is_on(void);

@@ -137,6 +137,24 @@ test('unsecured pairing reports plain data and vendor frames', { skip: !built &&
 	assert.match(data[1], /type=3 profile=0x01 counter=8 payload=0428004101 secured=0 vendor=0x10ef$/);
 });
 
+test('saved state restores box mode, overrides and pairing', { skip: !built && 'gcc or OpenSSL headers missing' }, async () => {
+	const status = run(['on 20', 'status']).find((l) => l.startsWith('# target on='));
+	const target = parseEui64(/ieee=([0-9a-f:]+)/.exec(status)[1]);
+	const pan = Number(/pan=(0x[0-9a-f]+)/.exec(status)[1]);
+	const pair = macData(CONTROLLER, target, pairRequest(36), { pan });
+	const key = macData(0x0001, 0x0000, concatBytes([nwkHeader({ type: 1, counter: 7, profile: 2 }),
+		fromHex('05010200040000000000')]), { pan });
+	const out = run(['on 20', 'pair 60', 'horizon', `rx ${toHex(discoveryRequest())}`, `rx ${toHex(pair)}`,
+		'save', 'restore', 'status', `rx ${toHex(key)}`]);
+	assert.ok(out.includes('saved pairs=1 on=1 channel=20'), out.join('\n'));
+	assert.ok(out.includes('restore 0'));
+	const after = out.slice(out.indexOf('restore 0'));
+	assert.ok(after.some((l) => l.startsWith('# target on=1 channel=20')), after.join('\n'));
+	assert.ok(after.some((l) => l.startsWith('# target response vendor=auto caps=0x03')));
+	assert.ok(after.some((l) => l.startsWith('# target paired') && l.includes('secured=0')));
+	assert.ok(after.some((l) => l.startsWith('# target data') && l.includes('payload=05010200040000000000')));
+});
+
 test('response overrides replace the mirrored values', { skip: !built && 'gcc or OpenSSL headers missing' }, async () => {
 	const out = run(['on 15', 'pair 60', 'ovr', `rx ${toHex(discoveryRequest())}`, 'status']);
 	const rsp = await decodeFrame({ psdu: txFrames(out)[0] }, new SecurityContext());

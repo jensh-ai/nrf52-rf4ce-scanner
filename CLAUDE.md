@@ -23,7 +23,8 @@ and a browser frontend served by GitHub Pages.
 - Firmware: kernel-like C, short functions, early returns; the build must
   stay free of warnings (`scripts/build.sh` fails on any)
 - The firmware transmits only in box mode (`target on`); otherwise promiscuous
-  mode with auto-ACK off. `test/firmware/` builds `target.c`, `ccm.c` and
+  mode with auto-ACK off. Box mode is saved in flash and resumes at boot
+  (`firmware/src/store.c`); pairing never reopens by itself. `test/firmware/` builds `target.c`, `ccm.c` and
   `mac.c` for the host against stubs; keep them free of other Zephyr APIs
 - `firmware/src/hfxo.c` stops the crystal oscillator the UF2 bootloader
   leaves running; without it the radio gets no clock after flashing until a

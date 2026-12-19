@@ -56,6 +56,8 @@ Lines starting with `# `:
 | `# target sweep done` | Sweep: all variants tried without a pair request; pairing is closed |
 | `# target unpaired short=0x<addr>` | The controller sent an unpair request |
 | `# target pair response not acknowledged: <err>`, `# target key seeds failed: <err>` | Pairing aborted |
+| `# target saved pairs=<n> on=<0/1>` | About 1 s after box mode, the pairing table or the response overrides changed: the state was written to flash (Zephyr settings, storage partition) |
+| `# error target save: <err>` | Writing the state to flash failed |
 | `# tx <hex> err=<err>` | Every frame the firmware sends (PSDU without FCS); `err` 0 = sent and, where requested, acknowledged; -35 (`-ENOMSG` in Zephyr) = no acknowledgement |
 
 EUI-64 addresses are written MSB first (`f4:ce:36:…`), as Wireshark shows
@@ -77,7 +79,7 @@ them; on air they are little endian.
 | `target off` | Back to a pure sniffer (no acknowledgements, no transmissions) |
 | `target sweep [start]` | Try the built-in response variants (`docs/protocols/rf4ce.md`), one discovery round each, beginning with `start` (default 0). Pairing stays open; the next variant becomes active when a round ends. Needs box mode |
 | `target sweep off` | Stop the sweep and close pairing |
-| `target forget` | Clear the pairing table (RAM only; it is also lost on reset) |
+| `target forget` | Clear the pairing table, in RAM and in flash |
 | `target status` | Report state, response overrides and pairing table |
 | `target vendor <hex id> [string] \| auto` | Vendor ID and vendor string (up to 7 characters) in the responses; `auto` mirrors the controller's |
 | `target user <text> \| -` | User string (up to 15 characters, no spaces) in the responses; `-` sends none (default) |
@@ -96,3 +98,10 @@ them; on air they are little endian.
 The radio always runs in promiscuous mode, so all frames are reported in
 both modes. Outside box mode automatic acknowledgements are off and the
 firmware never transmits.
+
+Since firmware 1.5.0 box mode (on/off and channel), the response overrides
+and the pairing table survive a reset: they are stored in flash, and if box
+mode was on when last saved, the firmware switches it on again at boot,
+without a command, and acknowledges frames from paired controllers. Pairing
+itself is never reopened at boot. `target off` (saved as off) or `target
+forget` stop this.

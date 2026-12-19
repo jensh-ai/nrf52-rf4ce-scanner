@@ -19,7 +19,7 @@ Keyboard side arrives as ZID (HID usages), front keys as ZRC 1.0 (CEC
 codes), volume as a UEI vendor notice. Details in
 `docs/protocols/rf4ce.md`. Secured pairing still fails after key seed 0.
 
-## State (firmware 1.4.0)
+## State (firmware 1.5.0)
 
 - Sniffing works on real hardware: discovery requests, the remote's vendor
   broadcasts and its secured data frames to the old box are received.
@@ -35,6 +35,11 @@ codes), volume as a UEI vendor notice. Details in
   and `target addr`, 1.3.3 `target seeds`, 1.3.4 per-seed addressing and `target seedack`, 1.3.5 the channel
   designator in the pair response, 1.3.6 `target seedhop` and `target
   power`. Pairing fails after seed 0 up to 1.3.5.
+- Firmware 1.4.0 reports unsecured key frames as `# target data`; tested
+  with the remote (keys, modifier byte, colour keys).
+- Firmware 1.5.0 stores box mode, channel, overrides and the pairing table
+  in flash (`firmware/src/store.c`, settings key `rf4ce/target`) and
+  restarts box mode at boot. **Unverified** on hardware.
 - Key seeds, ping verification and decryption are only tested on the host
   (`test/firmware.test.js`).
 - Without a power cycle after flashing the radio may hang (`received=0`,
@@ -50,12 +55,10 @@ codes), volume as a UEI vendor notice. Details in
 
 ## Next step
 
-- Test firmware 1.4.0 and the app with the remote: `target preset horizon`
-  (app: Remote "Horizon"), check `# target data` lines and the key names;
-  press Shift+letter to verify the ZID modifier byte.
-- Store the pairing table, channel and preset in flash (Zephyr settings on
-  the 32 kB storage partition at 0xec000) and start box mode at boot when a
-  pairing is stored, so no re-pairing is needed after a reset (1.5.0).
+- Test firmware 1.5.0: pair with `target preset horizon`, wait for
+  `# target saved pairs=1 on=1`, reset, and check that `target status`
+  shows box mode and the pairing and that keys arrive as `# target data`
+  without pairing again.
 - Forward keys as a USB HID keyboard (CDC + HID composite); BLE HID would
   need the nRF Connect SDK (MPSL) for concurrent 802.15.4 and BLE.
 - Decode the UEI vendor frames further; optional: why secured pairing stops

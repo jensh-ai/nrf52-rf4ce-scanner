@@ -46,6 +46,10 @@ int radio_set_identity(uint16_t pan, uint16_t s, const uint8_t ieee[8], bool ack
 int radio_tx(const uint8_t *psdu, size_t len) { (void)psdu; (void)len; return 0; }
 int radio_set_tx_power(int16_t dbm) { (void)dbm; return 0; }
 
+/* store.c is not part of the harness: "save" prints the exported state. */
+static struct target_saved saved;
+void target_state_changed(void) { }
+
 int main(void)
 {
 	char line[1024];
@@ -83,6 +87,13 @@ int main(void)
 		} else if (!strncmp(line, "sweep ", 6)) {
 			if (target_sweep(atoi(line + 6)))
 				printf("sweep failed\n");
+		} else if (!strcmp(line, "save")) {
+			target_export(&saved);
+			printf("saved pairs=%u on=%u channel=%u\n", saved.num_pairs, saved.on, saved.channel);
+		} else if (!strcmp(line, "restore")) {
+			target_off();
+			target_forget();
+			printf("restore %d\n", target_import(&saved));
 		} else if (!strcmp(line, "status")) {
 			target_report();
 		}
