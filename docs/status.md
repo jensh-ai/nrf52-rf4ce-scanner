@@ -19,7 +19,7 @@ Keyboard side arrives as ZID (HID usages), front keys as ZRC 1.0 (CEC
 codes), volume as a UEI vendor notice. Details in
 `docs/protocols/rf4ce.md`. Secured pairing still fails after key seed 0.
 
-## State (firmware 1.3.6)
+## State (firmware 1.4.0)
 
 - Sniffing works on real hardware: discovery requests, the remote's vendor
   broadcasts and its secured data frames to the old box are received.
@@ -50,13 +50,16 @@ codes), volume as a UEI vendor notice. Details in
 
 ## Next step
 
-- Firmware: report unsecured data frames from a paired controller as
-  `# target data` (today only the raw `psdu:` lines show them), and make
-  the unsecured response a sweep variant or the default.
-- App: decode ZID keyboard reports and ZRC CEC codes into key names.
-- Decode the `05 01 02 00` header of the ZID frames and the UEI vendor
-  frames (`04 nn 00 <cec> 01`).
-- Optional: why secured pairing stops after key seed 0.
+- Test firmware 1.4.0 and the app with the remote: `target preset horizon`
+  (app: Remote "Horizon"), check `# target data` lines and the key names;
+  press Shift+letter to verify the ZID modifier byte.
+- Store the pairing table, channel and preset in flash (Zephyr settings on
+  the 32 kB storage partition at 0xec000) and start box mode at boot when a
+  pairing is stored, so no re-pairing is needed after a reset (1.5.0).
+- Forward keys as a USB HID keyboard (CDC + HID composite); BLE HID would
+  need the nRF Connect SDK (MPSL) for concurrent 802.15.4 and BLE.
+- Decode the UEI vendor frames further; optional: why secured pairing stops
+  after key seed 0.
 
 ## Working setup
 

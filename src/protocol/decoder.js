@@ -2,7 +2,7 @@
 // layer, decrypted payload and profile command, plus a one-line summary.
 
 import { FRAME_TYPE, addressText, parseMac } from './ieee802154.js';
-import { NWK_FRAME, looksLikeRf4ce, parseCommand, parseNwkHeader, parseProfile, profileName, vendorName } from './rf4ce.js';
+import { NWK_FRAME, looksLikeRf4ce, parseCommand, parseNwkHeader, parseProfile, parseUeiVendor, profileName, vendorName } from './rf4ce.js';
 import { toHex } from '../util/bytes.js';
 
 function describeCommand(cmd) {
@@ -93,7 +93,10 @@ export async function decodeFrame(frame, security) {
 			record.summary = `${profile.profile} ${profile.command ?? ''} · ${route}`;
 		}
 	} else {
-		record.summary = `Vendor ${vendorName(nwk.vendorId)} profile ${profileName(nwk.profileId)}: ${toHex(body)} · ${route}`;
+		const uei = nwk.vendorId === 0x10ef ? parseUeiVendor(body) : null;
+		record.summary = uei
+			? `UEI notice: ${uei.keyName} (key sent elsewhere, e.g. to the TV) · ${route}`
+			: `Vendor ${vendorName(nwk.vendorId)} profile ${profileName(nwk.profileId)}: ${toHex(body)} · ${route}`;
 	}
 	return record;
 }

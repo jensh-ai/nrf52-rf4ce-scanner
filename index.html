@@ -46,10 +46,16 @@
 				<p id="radio-status" class="muted small"></p>
 				<div class="group">
 					<h3>Box mode</h3>
-					<p class="small">The scanner plays the receiver (target) so a remote can pair with it: it answers discovery and pair requests, sends the key seeds and acknowledges frames. Start it, then hold the remote's pairing key (Horizon: rear side, about 10 s).</p>
+					<p class="small">The scanner plays the receiver (target) so a remote can pair with it: it answers discovery and pair requests, sends the key seeds and acknowledges frames. Start it, then hold the remote's pairing key (Horizon: circular arrows on the keyboard side, about 10 s).</p>
 					<div class="buttons">
 						<label>Channel
 							<select id="target-channel"></select>
+						</label>
+						<label title="What the discovery and pair responses announce">Remote
+							<select id="target-preset">
+								<option value="none">Any (mirror its request)</option>
+								<option value="horizon">Horizon (pairs unsecured)</option>
+							</select>
 						</label>
 						<button id="btn-target-on" type="button">Start box mode &amp; pair</button>
 						<button id="btn-target-pair" type="button" class="secondary" hidden>Pair again (60 s)</button>

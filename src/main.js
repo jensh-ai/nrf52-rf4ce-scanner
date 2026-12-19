@@ -221,6 +221,7 @@ function setTargetUi(on) {
 	$('btn-target-sweep').hidden = !on;
 	$('btn-target-off').hidden = !on;
 	$('target-channel').disabled = on;
+	$('target-preset').disabled = on;
 	// In box mode the radio stays on the box channel.
 	$('channel').disabled = on;
 	$('dwell').disabled = on;
@@ -232,6 +233,7 @@ async function startTarget() {
 	// must not move the radio away afterwards.
 	state.targetChannel = Number($('target-channel').value);
 	$('channel').value = String(state.targetChannel);
+	await send(`target preset ${$('target-preset').value}`);
 	await send(`target on ${state.targetChannel}`);
 	await send('target pair 60');
 	setTargetUi(true);

@@ -45,7 +45,7 @@ Lines starting with `# `:
 | `# target on=<0/1> channel=<n> pan=0x<pan> short=0x<addr> ieee=<eui64> pairing=<s>` | On `target status` and `target on`: own addresses; `pairing` is the remaining pairing time in seconds |
 | `# target discovery from=<eui64> pan=0x<pan> vendor=0x<id> security=<0/1> profiles=<n> requested=0x<type> response=<err>` | A discovery request was answered; `response` 0 means the controller acknowledged the response |
 | `# target paired controller=<eui64> target=<eui64> short=0x<addr> pan=0x<pan> secured=<0/1> verified=<0/1> key=<hex or ->` | After the key seeds (`verified=0`) and again when the controller's first secured ping decrypted (`verified=1`). Also listed by `target status` |
-| `# target data short=0x<addr> type=<nwk type> profile=0x<id> counter=<n> payload=<hex>` | Decrypted payload of a secured frame from a paired controller. Repetitions (same or older frame counter) are dropped |
+| `# target data short=0x<addr> type=<nwk type> profile=0x<id> counter=<n> payload=<hex> secured=<0/1> [vendor=0x<id>]` | Payload of a data (type 1) or vendor (type 3, with `vendor`) frame from a paired controller: decrypted for a secured pairing, as received for an unsecured one. Repetitions (same or older frame counter) are dropped |
 | `# target mic error short=0x<addr> counter=<n>` | A secured frame did not authenticate with the pairing key |
 | `# target response vendor=<auto or 0x<id>:<string>> caps=<auto or 0x..> devtype=<auto or 0x..> profiles=<auto or hex> user=<- or hex>` | With `target status` and after each override command: what discovery and pair responses announce |
 | `# target timing rsp=<ms> first=<ms> gap=<ms> tries=<n> retry=<ms> alloc=<auto or 0x<addr>> seeds=<seed 0>,<other seeds> seedack=<on/off> seedhop=<on/off> power=<default or dBm>` | With `target status` and after `target timing` / `addr` / `seeds` / `seedack` / `seedhop` / `power`: pairing pauses and tries, network address given to the controller, key seed addressing (`long`, `long-own` or `short`), acknowledgement request, channel hopping and transmit power |
@@ -90,6 +90,7 @@ them; on air they are little endian.
 | `target seedack on \| off` | `off` sends key seeds without acknowledgement request, each once (retried only if the channel is busy), with the `target timing` gap in between (default `on`: acknowledged, retried) |
 | `target seedhop on \| off` | `on`: retry an unacknowledged key seed on the next of channels 15, 20, 25; the channel that acknowledges becomes the own channel (default `off`) |
 | `target power <dBm> \| default` | Transmit power (-40 to 8 dBm, clamped by the driver) for pair response and key seeds; afterwards back to 0 dBm. `default` leaves the power alone |
+| `target preset horizon \| none` | Response overrides for a known remote: `horizon` = user string `SMT-G7400`, node capabilities 0x03 (the Horizon remote then pairs without security); `none` clears all overrides |
 | `target profiles <hex bytes> \| auto` | Announced profile IDs, e.g. `0201` for ZID + ZRC 1.0; `auto` mirrors the controller's |
 
 The radio always runs in promiscuous mode, so all frames are reported in

@@ -111,6 +111,32 @@ test('firmware target mode pairs, derives the key and answers secured', { skip: 
 	assert.ok(out.some((l) => l.startsWith('# target mic error')));
 });
 
+test('unsecured pairing reports plain data and vendor frames', { skip: !built && 'gcc or OpenSSL headers missing' }, async () => {
+	const status = run(['on 15', 'status']).find((l) => l.startsWith('# target on='));
+	const target = parseEui64(/ieee=([0-9a-f:]+)/.exec(status)[1]);
+	const pan = Number(/pan=(0x[0-9a-f]+)/.exec(status)[1]);
+	const pair = macData(CONTROLLER, target, pairRequest(36), { pan });
+	const key = macData(0x0001, 0x0000, concatBytes([nwkHeader({ type: 1, counter: 7, profile: 2 }),
+		fromHex('05010200040000000000')]), { pan });
+	const vendor = macData(0x0001, 0x0000, concatBytes([nwkHeader({ type: 3, counter: 8, profile: 1 }),
+		fromHex('ef10042800410' + '1')]), { pan });
+	const out = run(['on 15', 'pair 60', 'horizon', `rx ${toHex(discoveryRequest())}`, `rx ${toHex(pair)}`,
+		`rx ${toHex(key)}`, `rx ${toHex(key)}`, `rx ${toHex(vendor)}`]);
+
+	const tx = txFrames(out);
+	assert.equal(tx.length, 2, 'discovery and pair response, no key seeds');
+	const rsp = await decodeFrame({ psdu: tx[1] }, new SecurityContext());
+	assert.equal(rsp.command.name, 'Pair response');
+	assert.equal(rsp.nwk.channelDesignator, 15, 'pair response names channel 15');
+	assert.equal(rsp.command.fields.node.security, false);
+	assert.ok(out.some((l) => l.startsWith('# target paired') && l.includes('secured=0')), out.join('\n'));
+
+	const data = out.filter((l) => l.startsWith('# target data'));
+	assert.equal(data.length, 2, 'repeated frame counter is ignored');
+	assert.match(data[0], /type=1 profile=0x02 counter=7 payload=05010200040000000000 secured=0$/);
+	assert.match(data[1], /type=3 profile=0x01 counter=8 payload=0428004101 secured=0 vendor=0x10ef$/);
+});
+
 test('response overrides replace the mirrored values', { skip: !built && 'gcc or OpenSSL headers missing' }, async () => {
 	const out = run(['on 15', 'pair 60', 'ovr', `rx ${toHex(discoveryRequest())}`, 'status']);
 	const rsp = await decodeFrame({ psdu: txFrames(out)[0] }, new SecurityContext());

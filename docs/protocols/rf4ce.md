@@ -190,6 +190,7 @@ order (everything not listed mirrors the controller):
 | 8 | `samsung-user-gdp-class` | Steps 5 (vendor only) and 7 combined |
 | 9 | `devtype-tv` | Device type television (0x02) |
 | 10 | `no-security` | Capabilities 0x03: no security |
+| 11 | `user-model-no-security` | Steps 6 and 10 combined: the Horizon remote pairs (unsecured), also `target preset horizon` |
 
 Already tried by hand without success: mirrored vendor (UEIC), Samsung
 vendor alone.
@@ -317,3 +318,9 @@ Verified by pressing known keys:
 
 Each key frame is sent once when acknowledged; occasionally the same frame
 (same NWK frame counter) appears twice.
+
+Firmware 1.4.0 reports these frames as `# target data ... secured=0`; the
+app decodes the ZID keyboard report (HID usages, `src/protocol/hid.js`),
+ZRC 1.0 keys (CEC codes) and the UEI notice. The ZID header `05 01 02` and
+the modifier byte at offset 3 are **unverified** (no modifier key pressed
+yet).

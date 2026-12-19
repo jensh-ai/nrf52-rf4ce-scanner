@@ -35,8 +35,8 @@
 				play('target');
 			} else if (arg === 'sweep') {
 				emit('# ok target sweep 0');
-				emit('# target sweep step=0 of=11 name=caps-0f');
-			} else if (['vendor', 'user', 'userhex', 'caps', 'devtype', 'profiles', 'timing', 'addr', 'seeds', 'seedack', 'seedhop', 'power'].includes(arg)) {
+				emit('# target sweep step=0 of=12 name=caps-0f');
+			} else if (['vendor', 'user', 'userhex', 'caps', 'devtype', 'profiles', 'timing', 'addr', 'seeds', 'seedack', 'seedhop', 'power', 'preset'].includes(arg)) {
 				emit(`# ok target ${arg}`);
 			} else if (arg === 'status') {
 				// window.__fakeTargetOn simulates a scanner left in box mode.

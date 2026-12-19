@@ -7,7 +7,7 @@ import { ccmDecrypt } from '../src/protocol/ccm.js';
 import { looksLikeRf4ce, parseNwkHeader, parseCommand, parseProfile, PROFILE } from '../src/protocol/rf4ce.js';
 import { SecurityContext, deriveLinkKey, parseEui64 } from '../src/protocol/security.js';
 import { decodeFrame } from '../src/protocol/decoder.js';
-import { concatBytes, eui64Text, toHex } from '../src/util/bytes.js';
+import { concatBytes, eui64Text, fromHex, toHex } from '../src/util/bytes.js';
 import { CONTROLLER, TARGET, PAN, macData, nwkHeader, pairRequest, pairResponse, keySeed, encryptNwk } from './helpers.js';
 
 test('802.15.4 data frame with short addresses and PAN ID compression', () => {
@@ -179,4 +179,23 @@ test('real Horizon remote frame: secured ZRC 1.0 with reserved bit 5', async () 
 	const record = await decodeFrame({ psdu }, new SecurityContext());
 	assert.equal(record.kind, 'rf4ce');
 	assert.equal(record.encrypted, true);
+});
+
+test('Horizon frames captured from the real remote', async () => {
+	const decode = (hex) => decodeFrame({ psdu: fromHex(hex) }, new SecurityContext());
+	// Keyboard side, letter H, then release (ZID).
+	const h = await decode('6188976d4900000100293125060002050102000b0000000000');
+	assert.equal(h.kind, 'key');
+	assert.equal(h.profile.key, 'H');
+	assert.equal(h.profile.keyAction, 'pressed');
+	const up = await decode('6188986d490000010029322506000205010200000000000000');
+	assert.equal(up.profile.keyAction, 'released');
+	// Front side, digit 1 pressed (ZRC 1.0).
+	const one = await decode('6188e66d49000001002980250600010121');
+	assert.equal(one.profile.keyName, 'Digit 1');
+	// UEI vendor notice after Vol+.
+	const vol = await decode('6188d16d49000001002b6b25060001ef100428004101');
+	assert.match(vol.summary, /^UEI notice: Volume Up/);
+	// Malformed ZID payload is reported, not thrown.
+	assert.equal(parseProfile(PROFILE.ZID, Uint8Array.of(0x05, 0x01)).command, 'Command 0x05');
 });

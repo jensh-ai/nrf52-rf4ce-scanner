@@ -71,6 +71,12 @@ int main(void)
 				.has_caps = true, .caps = 0x0f,
 			};
 			target_set_overrides(&o);
+		} else if (!strcmp(line, "horizon")) {
+			struct target_overrides o = {
+				.has_user = true, .user = "SMT-G7400",
+				.has_caps = true, .caps = 0x03,
+			};
+			target_set_overrides(&o);
 		} else if (!strncmp(line, "time ", 5)) {
 			uptime = atoll(line + 5);
 			target_poll();

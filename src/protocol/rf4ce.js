@@ -4,6 +4,7 @@
 // docs/protocols/rf4ce.md for the details and what is verified.
 
 import { cecKeyName } from './cec.js';
+import { hidKeyName, hidModifierNames } from './hid.js';
 import { FRAME_TYPE } from './ieee802154.js';
 import { hex, readU16, readU32, toHex } from '../util/bytes.js';
 
@@ -382,6 +383,41 @@ function parseZrc20Actions(body) {
 	return actions;
 }
 
+// ZID frame as sent by the Horizon remote's keyboard side (verified on real
+// hardware by pressing known letters): 05 01 02, then a keyboard report of
+// modifier byte and six key usages. The meaning of the first three bytes
+// (presumably command, report type input, report ID) is **unverified**, as is
+// the modifier byte (always 0 so far).
+function parseZid(body) {
+	const out = { profile: 'ZID', command: `Command ${hex(body[0] & 0x0f)}`, payload: toHex(body) };
+	if (body.length !== 10 || body[0] !== 0x05 || body[1] !== 0x01 || body[2] !== 0x02) {
+		return out;
+	}
+	out.command = 'Keyboard report';
+	const modifiers = hidModifierNames(body[3]);
+	const usages = Array.from(body.subarray(4)).filter((u) => u !== 0);
+	if (!usages.length) {
+		out.key = 'keys';
+		out.keyAction = 'released';
+		return out;
+	}
+	const names = usages.map((u) => hidKeyName(u) ?? `Usage ${hex(u)}`);
+	out.keyCode = usages[0];
+	out.key = [...modifiers, ...names].join('+');
+	out.keyName = out.key;
+	out.keyAction = 'pressed';
+	return out;
+}
+
+// UEI vendor frame seen after a key routed to the TV (Vol+): 04, a counter,
+// 00, the HDMI-CEC code, 01. Meaning **unverified**.
+export function parseUeiVendor(body) {
+	if (body.length === 5 && body[0] === 0x04 && body[2] === 0x00 && body[4] === 0x01) {
+		return { counter: body[1], keyCode: body[3], keyName: cecKeyName(body[3]) ?? `CEC ${hex(body[3])}` };
+	}
+	return null;
+}
+
 // Decode a (plaintext) data frame body for the given profile.
 export function parseProfile(profileId, body) {
 	if (!body.length) {
@@ -390,6 +426,9 @@ export function parseProfile(profileId, body) {
 	try {
 		if (profileId === PROFILE.ZRC10) {
 			return parseZrc10(body);
+		}
+		if (profileId === PROFILE.ZID) {
+			return parseZid(body);
 		}
 		if (profileId === PROFILE.GDP || profileId === PROFILE.ZRC20) {
 			const fcf = body[0];

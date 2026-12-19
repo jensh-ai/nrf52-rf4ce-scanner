@@ -101,6 +101,9 @@ static const struct {
 		.vendor_str = "SAMSUNG", .has_user = true, .user = GDP_USER("HORIZON ") } },
 	{ "devtype-tv", { .has_dev_type = true, .dev_type = 0x02 } },
 	{ "no-security", { .has_caps = true, .caps = 0x03 } },
+	/* The Horizon remote pairs with this one (secured pairing fails). */
+	{ "user-model-no-security", { .has_user = true, .user = "SMT-G7400",
+		.has_caps = true, .caps = 0x03 } },
 };
 
 #define NUM_VARIANTS	ARRAY_SIZE(variants)
@@ -582,6 +585,38 @@ static void handle_pair_request(const struct mac_frame *f, const uint8_t *body, 
 
 /* ---- paired operation --------------------------------------------------- */
 
+/* Report a data or vendor frame body from a paired controller. */
+static void report_data(const struct pair *p, const uint8_t *nwk, const uint8_t *body,
+	size_t len, bool secured)
+{
+	uint8_t type = nwk[0] & 0x03;
+	char text[2 * RADIO_PSDU_MAX + 1];
+	char vendor[16] = "";
+
+	if (type == NWK_VENDOR)
+		snprintk(vendor, sizeof(vendor), " vendor=0x%04x", sys_get_le16(nwk + 6));
+	hex_text(body, len, text);
+	usb_serial_printf("# target data short=0x%04x type=%u profile=0x%02x counter=%u payload=%s secured=%u%s",
+		p->short_addr, type, nwk[5], sys_get_le32(nwk + 1), text, secured, vendor);
+}
+
+/* Unsecured data or vendor frame from a controller paired without security. */
+static void handle_plain(const struct mac_frame *f, const uint8_t *nwk, size_t len)
+{
+	uint8_t type = nwk[0] & 0x03;
+	size_t hdr = NWK_HDR_LEN + 1 + (type == NWK_VENDOR ? 2 : 0);
+	uint32_t counter = sys_get_le32(nwk + 1);
+	struct pair *p = find_by_src(&f->src);
+
+	if (!p || p->secured || len < hdr)
+		return;
+	if (p->rx_counter_valid && counter <= p->rx_counter)
+		return;	/* repetition of a frame already handled */
+	p->rx_counter = counter;
+	p->rx_counter_valid = true;
+	report_data(p, nwk, nwk + hdr, len - hdr, false);
+}
+
 static void handle_secured(const struct mac_frame *f, const uint8_t *nwk, size_t len)
 {
 	uint8_t type = nwk[0] & 0x03;
@@ -590,7 +625,6 @@ static void handle_secured(const struct mac_frame *f, const uint8_t *nwk, size_t
 	uint8_t nonce[CCM_NONCE_LEN];
 	uint8_t aad[1 + 4 + 8];
 	uint8_t plain[RADIO_PSDU_MAX];
-	char text[2 * RADIO_PSDU_MAX + 1];
 	struct pair *p = find_by_src(&f->src);
 	size_t plen;
 
@@ -630,9 +664,7 @@ static void handle_secured(const struct mac_frame *f, const uint8_t *nwk, size_t
 		return;
 	}
 
-	hex_text(plain, plen, text);
-	usb_serial_printf("# target data short=0x%04x type=%u profile=0x%02x counter=%u payload=%s",
-		p->short_addr, type, type == NWK_DATA ? nwk[5] : 0xff, counter, text);
+	report_data(p, nwk, plain, plen, true);
 
 	/* ZRC 1.0 command discovery: claim support for every command. */
 	if (type == NWK_DATA && nwk[5] == PROFILE_ZRC10 && plen >= 1 &&
@@ -662,6 +694,10 @@ void target_handle(const struct rx_frame *rx)
 
 	if (nwk[0] & NWK_FCF_SECURED) {
 		handle_secured(&f, nwk, f.payload_len);
+		return;
+	}
+	if ((nwk[0] & 0x03) == NWK_DATA || (nwk[0] & 0x03) == NWK_VENDOR) {
+		handle_plain(&f, nwk, f.payload_len);
 		return;
 	}
 	if ((nwk[0] & 0x03) != NWK_CMD)

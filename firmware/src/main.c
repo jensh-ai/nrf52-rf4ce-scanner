@@ -19,7 +19,7 @@
 #include "target.h"
 #include "usb_serial.h"
 
-#define VERSION		"1.3.6"
+#define VERSION		"1.4.0"
 #define DEFAULT_DWELL_MS	300
 #define DEFAULT_TARGET_CHANNEL	15
 #define DEFAULT_PAIR_SECONDS	60
@@ -329,6 +329,28 @@ static void handle_seed_flag(const char *sub, const char *arg)
 	target_report();
 }
 
+/* target preset horizon | none: response overrides for a known remote */
+static void handle_preset(const char *arg)
+{
+	static const char horizon_user[TARGET_USER_LEN] = "SMT-G7400";
+	struct target_overrides o = { 0 };
+
+	if (!arg || (strcmp(arg, "horizon") && strcmp(arg, "none"))) {
+		reply("# error target preset horizon | none");
+		return;
+	}
+	if (!strcmp(arg, "horizon")) {
+		/* Pairs without security; secured pairing stops after key seed 0. */
+		o.has_user = true;
+		memcpy(o.user, horizon_user, sizeof(o.user));
+		o.has_caps = true;
+		o.caps = 0x03;
+	}
+	target_set_overrides(&o);
+	reply("# ok target preset %s", arg);
+	target_report();
+}
+
 /* target power <dBm> | default: transmit power for pair response and seeds */
 static void handle_power(const char *arg)
 {
@@ -417,6 +439,8 @@ static void handle_target(const char *sub, char *rest)
 		handle_seed_flag(sub, arg);
 	} else if (!strcmp(sub, "power")) {
 		handle_power(arg);
+	} else if (!strcmp(sub, "preset")) {
+		handle_preset(arg);
 	} else if (handle_override(sub, arg, rest)) {
 		return;
 	} else {
@@ -478,7 +502,7 @@ static void handle_command(char *line)
 			"target on [channel] | off | pair [seconds] | sweep [start] | sweep off | forget | status | "
 			"vendor <id> [string] | user <text> | userhex <hex> | caps <hex> | devtype <hex> | "
 			"profiles <hex> (each also: auto) | timing <rsp> <first> <gap> [tries] [retry] | "
-			"addr <own> [alloc|auto] | seeds <seed0> [<rest>] | seedack|seedhop on|off | power <dBm>|default");
+			"addr <own> [alloc|auto] | seeds <seed0> [<rest>] | seedack|seedhop on|off | power <dBm>|default | preset horizon|none");
 	} else {
 		reply("# error unknown command %s", cmd);
 	}
