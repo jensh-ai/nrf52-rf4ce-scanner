@@ -39,9 +39,9 @@ codes), volume as a UEI vendor notice. Details in
   with the remote (keys, modifier byte, colour keys).
 - Firmware 1.5.0 stores box mode, channel, overrides and the pairing table
   in flash (`firmware/src/store.c`, settings key `rf4ce/target`) and
-  restarts box mode at boot. Tested 2026-12-19: pairing with `target
-  preset horizon` was saved (`# target saved pairs=1 on=1`); the restore
-  after a reset is not yet checked.
+  restarts box mode at boot. Verified 2026-12-19: after pairing with
+  `target preset horizon` and a reset, box mode, preset and pairing were
+  back without a command and key presses arrived as `# target data`.
 - Key seeds, ping verification and decryption are only tested on the host
   (`test/firmware.test.js`).
 - Without a power cycle after flashing the radio may hang (`received=0`,
@@ -57,10 +57,6 @@ codes), volume as a UEI vendor notice. Details in
 
 ## Next step
 
-- Finish the 1.5.0 test: the scanner holds a saved pairing with the
-  Horizon remote (short 0x0001, PAN 0x496d, channel 15). After a reset check that `target status`
-  shows box mode and the pairing and that keys arrive as `# target data`
-  without pairing again.
 - Forward keys as a USB HID keyboard (CDC + HID composite); BLE HID would
   need the nRF Connect SDK (MPSL) for concurrent 802.15.4 and BLE.
 - Decode the UEI vendor frames further; optional: why secured pairing stops
