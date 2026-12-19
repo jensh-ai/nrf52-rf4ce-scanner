@@ -13,6 +13,8 @@ and a browser frontend served by GitHub Pages.
 - `src/transport/` Web Serial and WebUSB CDC byte streams; `src/scanner.js`
   the line protocol; `src/protocol/` MAC, RF4CE, CCM*, security, decoder
 - `docs/protocol.md` USB line protocol, `docs/protocols/rf4ce.md` RF4CE notes
+- `docs/status.md` current state, next steps and the working setup: read it
+  first when picking up the work
 - `containers/zephyr-nrf52` generic build image, `scripts/build.sh` build/flash
 
 ## Rules
