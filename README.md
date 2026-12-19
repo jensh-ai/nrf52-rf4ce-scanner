@@ -2,15 +2,37 @@
 
 **Open the app: [jensh-ai.github.io/nrf52-rf4ce-scanner](https://jensh-ai.github.io/nrf52-rf4ce-scanner/)**
 
-Receive RF4CE remote controls (and any other IEEE 802.15.4 traffic) with a
-nice!nano (nRF52840) and watch the decoded frames in the browser — on a PC or
-on an Android phone over a USB OTG adapter. No driver, no Wireshark, no app
-install; everything runs locally in the page.
+Turn an RF4CE remote control into a USB keyboard and media remote: a
+nice!nano (nRF52840) pairs with the remote in place of its receiver box and
+forwards the key presses to the PC or phone as **USB HID** (keyboard and
+consumer control). No driver and no app on the host; the browser app is only
+needed once, for pairing.
+
+It is also a sniffer: it receives RF4CE (and any other IEEE 802.15.4)
+traffic and shows the decoded frames in the browser, on a PC or on an
+Android phone over a USB OTG adapter.
+
+## Quick start: remote as USB keyboard
+
+1. Flash the firmware (**[download the UF2](https://jensh-ai.github.io/nrf52-rf4ce-scanner/firmware/nrf52-rf4ce-scanner-nice_nano.uf2)**,
+   see [Build and flash](#build-and-flash)).
+2. Open the app, connect (**Connect USB** or **Connect serial port**), and
+   under **Scanner → Box mode** pick **Remote: Horizon** (it then pairs
+   without security) and press **Start box mode & pair**.
+3. Hold the remote's pairing key until it pairs.
+4. Done: from now on the remote's keys arrive as USB key presses on whatever
+   the nice!nano is plugged into. Pairing and box mode are stored in flash,
+   so after a reset or on another computer it works without the app.
+
+Keyboard keys are forwarded as they are (they assume a German layout);
+remote keys are mapped: arrows, OK → Enter, Exit → Escape, digits, colour
+keys → F1–F4, power, volume, mute and transport keys as media keys. The full
+mapping is in `docs/protocol.md`.
 
 - **firmware/** – Zephyr application for the nice!nano: 802.15.4 radio in
-  promiscuous raw mode, channel scan, one text line per frame over USB CDC
-  ACM; optional **box mode** in which it plays the receiver (RF4CE target)
-  so a remote can pair with it
+  promiscuous raw mode, channel scan, one text line per frame over USB
+  (CDC ACM and WebUSB); **box mode** in which it plays the receiver (RF4CE
+  target) so a remote can pair with it, and HID forwarding of its keys
 - **index.html, src/** – browser frontend (plain ES modules, no build step),
   served by GitHub Pages
 - **docs/protocol.md** – the USB line protocol between firmware and browser
