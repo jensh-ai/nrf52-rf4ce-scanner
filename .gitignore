@@ -1,0 +1,10 @@
+# Zephyr
+firmware/build*/
+firmware/build.log
+
+# Node
+node_modules/
+
+# Editors
+.vscode/
+*.swp

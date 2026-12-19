@@ -1,0 +1,14 @@
+{
+	"name": "nrf52-rf4ce-scanner",
+	"version": "1.0.0",
+	"private": true,
+	"type": "module",
+	"description": "RF4CE / IEEE 802.15.4 scanner: nice!nano firmware and browser frontend",
+	"scripts": {
+		"test": "node --test test/*.test.js",
+		"serve": "python3 -m http.server 8000"
+	},
+	"engines": {
+		"node": ">=20"
+	}
+}

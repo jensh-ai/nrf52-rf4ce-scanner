@@ -1,0 +1,101 @@
+# RF4CE as decoded here
+
+RF4CE (ZigBee RF4CE) runs on IEEE 802.15.4 at 2.4 GHz and uses only
+channels **15, 20 and 25** (2425, 2450, 2475 MHz). Devices may switch
+between them ("frequency agility"); the scanner follows only if it is
+scanning, so after a lock on one channel a remote that moves away is lost
+until the scan is restarted.
+
+**Status:** the decoders are tested against synthetic frames and, for
+CCM*, against OpenSSL. They are **not yet verified with a real RF4CE
+remote**. Byte orders in the security inputs follow the specification and
+Wireshark's RF4CE dissector. Whether the Horizon remote (Samsung
+KWR153703, for SMT-C5400/G7400/G7401) uses RF4CE at all is not publicly
+documented; the scanner shows it either way.
+
+## Detection
+
+RF4CE has no identifier of its own. Like Wireshark's heuristic, an
+802.15.4 data frame without MAC security is treated as RF4CE if its payload
+starts with a valid NWK frame control field: frame type 1–3, protocol
+version 1, reserved bit 5 clear, and the payload is long enough for the
+header (plus MIC if secured).
+
+## Network layer
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 1 | Frame control: bits 0–1 frame type (1 data, 2 command, 3 vendor specific), bit 2 security, bits 3–4 protocol version, bits 6–7 channel designator (0 none, 1 → 15, 2 → 20, 3 → 25) |
+| 1 | 4 | Frame counter (little endian) |
+| 5 | 1 | Profile ID (data and vendor frames): 0x00 GDP, 0x01 ZRC 1.0, 0x02 ZID, 0x03 ZRC 2.0 |
+| 6 | 2 | Vendor ID (vendor frames only), e.g. 0x0003 Samsung |
+| … | n | Payload; with security: ciphertext followed by a 4-byte MIC |
+
+### Commands (frame type 2)
+
+| ID | Command | Payload |
+|---|---|---|
+| 0x01 | Discovery request | node capabilities, vendor ID + 7-byte vendor string, application capabilities (+ 15-byte user string, device types, profiles), requested device type |
+| 0x02 | Discovery response | status, node capabilities, vendor info, application capabilities, discovery LQI |
+| 0x03 | Pair request | NWK address, node capabilities, vendor info, application capabilities, **key exchange transfer count** |
+| 0x04 | Pair response | status, allocated NWK address (for the controller), NWK address (of the target), node capabilities, vendor info, application capabilities |
+| 0x05 | Unpair request | – |
+| 0x06 | Key seed | sequence number, 80 bytes seed data |
+| 0x07 / 0x08 | Ping request / response | options, 4-byte payload |
+
+Pairing frames use long (EUI-64) MAC addresses: the pair request goes from
+the controller (remote) to the target (box); the key seeds go from the
+target to the controller.
+
+## Security
+
+Secured frames use AES-128 CCM* with security level 5 (encryption, 32-bit
+MIC):
+
+- **Nonce** (13 bytes): source EUI-64 ‖ frame counter ‖ `0x05`
+- **Additional data**: NWK frame control ‖ frame counter ‖ destination EUI-64
+- Addresses and the frame counter in over-the-air byte order (little endian)
+
+The **link key** comes from the key seed exchange right after pairing. The
+pair request announces `n` (key exchange transfer count); the target then
+sends `n + 1` key seed commands with sequence numbers 0…n. A seed that the
+controller does not acknowledge is sent again with the same sequence number
+and new content, so per sequence number only the last received seed counts.
+The key is the XOR of all seeds (80 bytes), folded to 16 bytes by XORing its
+five 16-byte blocks.
+
+The seeds travel in plaintext; anyone who receives all of them knows the
+key. A missed or wrong seed gives a wrong key — frames then stay marked as
+encrypted, and pairing again is the fix.
+
+After pairing, data frames usually carry short MAC addresses. The decoder
+does not need to map them: it tries each known key with its
+controller/target pair in both directions, and the MIC tells which one is
+right.
+
+GDP 2.0 devices may replace the pairing key with a new one via the GDP *key
+exchange* command, which needs a vendor secret. This is not implemented.
+
+## Profiles
+
+### ZRC 1.0 (profile 0x01)
+
+| Offset | Field |
+|---|---|
+| 0 | Frame control: bits 0–3 command (1 pressed, 2 repeated, 3 released, 4/5 command discovery) |
+| 1 | RC command code: HDMI-CEC user control code (e.g. 0x30 Channel Up, 0x41 Volume Up, 0x20–0x29 digits) |
+| 2… | Optional payload |
+
+### ZRC 2.0 (profile 0x03) and GDP (0x00)
+
+Frame control bits 0–3 command ID, bit 6 GDP command, bit 7 data pending.
+ZRC 2.0 command 0x06 *Actions* carries action records: action control
+(bits 0–1: 1 start, 2 repeat, 3 atomic; bits 4–7 modifiers GUI/Alt/Shift/Ctrl),
+payload length, action bank, action code, vendor ID (vendor banks only),
+payload. Bank 0x00 uses the HDMI-CEC codes. GDP commands are named but their
+payload is shown raw.
+
+### Vendor specific frames (frame type 3)
+
+Shown as vendor, profile and raw payload — many set-top box remotes put
+their own key codes here.

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>RF4CE scanner</title>
+	<link rel="icon" href="data:,">
+	<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+	<header>
+		<div class="title-row">
+			<h1>RF4CE scanner</h1>
+			<a class="source-link" href="https://github.com/jensh-ai/nrf52-rf4ce-scanner" target="_blank" rel="noopener">Source code, firmware &amp; protocol docs on GitHub</a>
+		</div>
+		<p class="tagline">Receive RF4CE remote controls and other IEEE 802.15.4 traffic with a nice!nano (nRF52840) over USB, right in the browser.</p>
+	</header>
+
+	<main>
+		<section id="connection" class="panel">
+			<h2>Scanner</h2>
+			<div class="buttons">
+				<button id="btn-usb" type="button">Connect USB (WebUSB)</button>
+				<button id="btn-serial" type="button">Connect serial port</button>
+				<button id="btn-disconnect" type="button" class="secondary" hidden>Disconnect</button>
+			</div>
+			<p id="support" class="muted small"></p>
+			<p id="connection-status" class="muted">Not connected.</p>
+
+			<div id="radio" class="group" hidden>
+				<div class="buttons">
+					<label>Channel
+						<select id="channel">
+							<option value="scan">Scan</option>
+						</select>
+					</label>
+					<label>Dwell
+						<select id="dwell">
+							<option value="100">100 ms</option>
+							<option value="300" selected>300 ms</option>
+							<option value="1000">1 s</option>
+						</select>
+					</label>
+					<label class="inline"><input id="lock" type="checkbox" checked> stop scan on first RF4CE frame</label>
+				</div>
+				<p id="radio-status" class="muted small"></p>
+				<div class="buttons">
+					<button id="btn-status" type="button" class="secondary">Status</button>
+					<button id="btn-bootloader" type="button" class="secondary" title="Reboots the nice!nano into its UF2 bootloader">Bootloader (UF2)</button>
+				</div>
+			</div>
+		</section>
+
+		<section id="keys-panel" class="panel">
+			<h2>Keys</h2>
+			<div id="last-key" class="last-key muted">Press a key on the remote.</div>
+			<ol id="key-history" class="key-history"></ol>
+		</section>
+
+		<section id="security" class="panel">
+			<h2>Pairing &amp; keys</h2>
+			<p class="small">Secured frames need the link key. It is exchanged in plaintext during pairing: start the scanner, then pair the remote with its box (Horizon: hold the pairing key for about 10 s). The key appears below and is stored in this browser.</p>
+			<p id="pairing-status" class="muted small">No pairing seen yet.</p>
+			<ul id="key-list" class="key-list"></ul>
+			<details>
+				<summary>Add a key manually</summary>
+				<form id="key-form" class="key-form">
+					<label>Link key (16 bytes hex) <input id="key-value" required pattern="[0-9a-fA-F:\s]{32,47}" autocomplete="off"></label>
+					<label>Controller EUI-64 <input id="key-controller" required placeholder="00:11:22:33:44:55:66:77" autocomplete="off"></label>
+					<label>Target EUI-64 <input id="key-target" required placeholder="00:11:22:33:44:55:66:77" autocomplete="off"></label>
+					<button type="submit">Add key</button>
+					<p id="key-error" class="error small" hidden></p>
+				</form>
+			</details>
+		</section>
+
+		<section id="frames-panel" class="panel">
+			<h2>Frames <span id="frame-count" class="muted small"></span></h2>
+			<div class="buttons">
+				<label class="inline"><input id="only-rf4ce" type="checkbox"> RF4CE only</label>
+				<label class="inline"><input id="hide-acks" type="checkbox" checked> hide acks</label>
+				<button id="btn-clear" type="button" class="secondary">Clear</button>
+				<button id="btn-pcap" type="button" class="secondary">Save pcap</button>
+			</div>
+			<ol id="frames" class="frames"></ol>
+		</section>
+
+		<section id="log-panel" class="panel">
+			<h2>Device log</h2>
+			<pre id="log" class="log"></pre>
+		</section>
+	</main>
+
+	<footer>
+		Everything runs locally in this page; nothing is uploaded. Firmware, build instructions and the RF4CE notes:
+		<a href="https://github.com/jensh-ai/nrf52-rf4ce-scanner" target="_blank" rel="noopener">github.com/jensh-ai/nrf52-rf4ce-scanner</a>
+	</footer>
+
+	<script type="module" src="src/main.js"></script>
+</body>
+</html>

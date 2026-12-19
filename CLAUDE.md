@@ -1,0 +1,31 @@
+# Notes for working on this repository
+
+RF4CE / IEEE 802.15.4 scanner: Zephyr firmware for the nice!nano (nRF52840)
+and a browser frontend served by GitHub Pages.
+
+## Layout
+
+- `firmware/` Zephyr (v4.0+) application; the nice!nano board definition is
+  in `firmware/boards/nicekeyboards/nice_nano`, radio and USB setup in
+  `firmware/boards/nice_nano.overlay`
+- `index.html`, `styles.css`, `src/` browser frontend: plain ES modules, no
+  build step, no runtime dependencies. Keep it that way
+- `src/transport/` Web Serial and WebUSB CDC byte streams; `src/scanner.js`
+  the line protocol; `src/protocol/` MAC, RF4CE, CCM*, security, decoder
+- `docs/protocol.md` USB line protocol, `docs/protocols/rf4ce.md` RF4CE notes
+- `containers/zephyr-nrf52` generic build image, `scripts/build.sh` build/flash
+
+## Rules
+
+- English identifiers, comments, UI text and docs. Indent with tabs (YAML: 2 spaces)
+- Firmware: kernel-like C, short functions, early returns; the build must
+  stay free of warnings (`scripts/build.sh` fails on any)
+- The firmware never transmits: promiscuous mode, auto-ACK off
+- Line protocol changes need firmware, `src/scanner.js`,
+  `test/browser/fake-serial.js` and `docs/protocol.md` updated together
+- Protocol knowledge goes into `docs/protocols/` together with the code.
+  Mark anything not verified on real hardware as **unverified**
+- Decoders report truncated or unknown data, they never throw on input
+- Run `npm test` before committing
+- The container image stays generic: project settings belong in
+  `scripts/build.sh` and the firmware

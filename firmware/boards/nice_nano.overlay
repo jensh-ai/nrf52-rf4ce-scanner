@@ -1,0 +1,23 @@
+/*
+ * Application wiring on the nice!nano:
+ *
+ *   P0.15       on-board blue LED, flashes on every received frame
+ *   radio       IEEE 802.15.4 (2.4 GHz), raw mode
+ *   USB         CDC ACM serial port to the host (usb_serial.c)
+ */
+
+/ {
+	chosen {
+		zephyr,ieee802154 = &ieee802154;
+	};
+};
+
+&ieee802154 {
+	status = "okay";
+};
+
+&usbd {
+	cdc_acm_uart0: cdc_acm_uart0 {
+		compatible = "zephyr,cdc-acm-uart";
+	};
+};

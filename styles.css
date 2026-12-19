@@ -1,0 +1,263 @@
+:root {
+	--bg: #f6f7f9;
+	--panel: #ffffff;
+	--text: #1d2430;
+	--muted: #677285;
+	--border: #dde1e8;
+	--accent: #0b6bcb;
+	--ok: #1b7f3b;
+	--warn: #9a6200;
+	--error: #b42318;
+	--mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--bg: #12161c;
+		--panel: #1a2029;
+		--text: #e3e8ef;
+		--muted: #9aa5b5;
+		--border: #2c3542;
+		--accent: #5aa9f5;
+		--ok: #5cc985;
+		--warn: #e3b341;
+		--error: #f47067;
+	}
+}
+
+* {
+	box-sizing: border-box;
+}
+
+[hidden] {
+	display: none !important;
+}
+
+body {
+	margin: 0;
+	font: 15px/1.45 system-ui, sans-serif;
+	background: var(--bg);
+	color: var(--text);
+}
+
+header, footer {
+	padding: 1rem;
+}
+
+header h1 {
+	margin: 0;
+	font-size: 1.4rem;
+}
+
+.title-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.5rem 1rem;
+}
+
+.source-link, footer a {
+	color: var(--accent);
+}
+
+.tagline, .muted, footer {
+	color: var(--muted);
+}
+
+.small {
+	font-size: 0.85rem;
+}
+
+.error {
+	color: var(--error);
+}
+
+main {
+	display: grid;
+	grid-template-columns: 1fr;
+	gap: 1rem;
+	padding: 0 1rem;
+}
+
+@media (min-width: 960px) {
+	main {
+		grid-template-columns: minmax(320px, 1fr) minmax(0, 2fr);
+		grid-template-areas:
+			"connection frames"
+			"keys frames"
+			"security frames"
+			"log log";
+	}
+	#connection { grid-area: connection; }
+	#keys-panel { grid-area: keys; }
+	#security { grid-area: security; }
+	#frames-panel { grid-area: frames; }
+	#log-panel { grid-area: log; }
+}
+
+.panel {
+	background: var(--panel);
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	padding: 0.75rem 1rem;
+	min-width: 0;
+}
+
+.panel h2 {
+	margin: 0 0 0.5rem;
+	font-size: 1.05rem;
+}
+
+.group {
+	border-top: 1px solid var(--border);
+	margin-top: 0.75rem;
+	padding-top: 0.75rem;
+}
+
+.buttons {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+	margin: 0.25rem 0;
+}
+
+button {
+	font: inherit;
+	padding: 0.5rem 0.9rem;
+	border-radius: 6px;
+	border: 1px solid var(--accent);
+	background: var(--accent);
+	color: #fff;
+	cursor: pointer;
+}
+
+button.secondary {
+	background: transparent;
+	color: var(--accent);
+}
+
+button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+select, input {
+	font: inherit;
+	padding: 0.3rem;
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	background: var(--panel);
+	color: var(--text);
+}
+
+label.inline {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3rem;
+}
+
+.last-key {
+	font-size: 2rem;
+	font-weight: 600;
+	padding: 0.5rem 0;
+	min-height: 3.5rem;
+}
+
+.last-key.fresh {
+	color: var(--ok);
+}
+
+.key-history {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	max-height: 12rem;
+	overflow: auto;
+	font-family: var(--mono);
+	font-size: 0.85rem;
+}
+
+.key-history li {
+	border-top: 1px solid var(--border);
+	padding: 0.2rem 0;
+}
+
+.key-list {
+	padding-left: 1.2rem;
+	font-family: var(--mono);
+	font-size: 0.8rem;
+	overflow-wrap: anywhere;
+}
+
+.key-list button {
+	padding: 0.1rem 0.5rem;
+	margin-left: 0.5rem;
+	font-size: 0.8rem;
+}
+
+.key-form {
+	display: grid;
+	gap: 0.5rem;
+	margin-top: 0.5rem;
+}
+
+.key-form label {
+	display: grid;
+	gap: 0.2rem;
+}
+
+.frames {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	max-height: 70vh;
+	overflow: auto;
+}
+
+.frames li {
+	border-top: 1px solid var(--border);
+	padding: 0.3rem 0;
+	font-size: 0.85rem;
+	cursor: pointer;
+}
+
+.frames .meta {
+	font-family: var(--mono);
+	color: var(--muted);
+	font-size: 0.75rem;
+}
+
+.frames .kind-key .summary {
+	color: var(--ok);
+	font-weight: 600;
+}
+
+.frames .kind-rf4ce .summary {
+	color: var(--accent);
+}
+
+.frames .encrypted .summary::after {
+	content: " 🔒";
+}
+
+.frames pre {
+	margin: 0.3rem 0 0;
+	font-family: var(--mono);
+	font-size: 0.75rem;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	background: var(--bg);
+	padding: 0.4rem;
+	border-radius: 4px;
+}
+
+.log {
+	margin: 0;
+	max-height: 12rem;
+	overflow: auto;
+	font-family: var(--mono);
+	font-size: 0.75rem;
+	white-space: pre-wrap;
+}
