@@ -70,7 +70,7 @@ function showSupport() {
 	} else if (/Android/i.test(navigator.userAgent)) {
 		hint = ' — on Android use "Connect USB" (WebUSB) with an OTG adapter.';
 	} else {
-		hint = ' — on desktop Linux, macOS and Windows use "Connect serial port".';
+		hint = ' — "Connect USB" needs scanner firmware 1.8.0 or later; "Connect serial port" works with every version.';
 	}
 	$('support').textContent = parts.join(' · ') + hint;
 	$('btn-usb').disabled = !WebUsbDevice.isSupported();

@@ -10,7 +10,9 @@ and a browser frontend served by GitHub Pages.
   `firmware/boards/nice_nano.overlay`
 - `index.html`, `styles.css`, `src/` browser frontend: plain ES modules, no
   build step, no runtime dependencies. Keep it that way
-- `src/transport/` Web Serial and WebUSB CDC byte streams; `src/scanner.js`
+- `firmware/src/usb_serial.c` host link over the CDC port and the WebUSB
+  vendor interface (`vendor_link.c`); both carry the same line protocol
+- `src/transport/` Web Serial and WebUSB (vendor link, CDC fallback) byte streams; `src/scanner.js`
   the line protocol; `src/protocol/` MAC, RF4CE, CCM*, security, decoder
 - `docs/protocol.md` USB line protocol, `docs/protocols/rf4ce.md` RF4CE notes
 - `docs/status.md` current state, next steps and the working setup: read it

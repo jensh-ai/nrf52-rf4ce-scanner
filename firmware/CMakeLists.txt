@@ -15,6 +15,7 @@ target_sources(app PRIVATE
 	src/mac.c
 	src/target.c
 	src/handover.c
+	src/vendor_link.c
 	src/store.c
 	src/keys.c
 	src/hid.c

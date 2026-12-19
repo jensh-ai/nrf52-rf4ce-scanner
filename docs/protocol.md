@@ -1,10 +1,22 @@
 # USB line protocol
 
-The firmware enumerates as a USB CDC ACM device (VID `0x2FE3`, PID `0x0005`,
-product "RF4CE scanner"). The baud rate is ignored, except that opening the
-port at **1200 baud** reboots into the UF2 bootloader. Output is only sent
-while the host has DTR set (port open); frames that arrive while nobody
-listens are discarded.
+The firmware enumerates as a USB composite device (VID `0x2FE3`, PID
+`0x0005`, product "RF4CE scanner") with three functions:
+
+- **CDC ACM serial port.** The baud rate is ignored, except that opening the
+  port at **1200 baud** reboots into the UF2 bootloader. The link is open
+  while the host has DTR set.
+- **Vendor-specific interface for WebUSB** (since 1.8.0): class 0xFF, one
+  bulk IN and one bulk OUT endpoint (64 bytes). No operating system binds a
+  driver to it, so browsers can claim it where the kernel owns the CDC port
+  (Android, desktop Linux). The host opens the link with the vendor control
+  request `0x01` to the interface (`bmRequestType` 0x41, `wValue` 1,
+  `wIndex` = interface number) and closes it with `wValue` 0. Bulk IN
+  carries the output in packets of up to 64 bytes, bulk OUT the commands.
+- **HID** keyboard and consumer control (forwarded remote keys).
+
+Both links carry the same protocol. Output goes to every open link; frames
+that arrive while no link is open are discarded.
 
 All traffic is ASCII text, one message per line, terminated by `\n`.
 

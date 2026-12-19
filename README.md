@@ -31,7 +31,8 @@ the keyboard side.
 
 ## What the app does
 
-- Connects over **WebUSB** (Android Chrome, ChromeOS) or **Web Serial**
+- Connects over **WebUSB** (Android Chrome, desktop Chrome/Edge, ChromeOS;
+  firmware 1.8.0 or later) or **Web Serial**
   (desktop Chrome/Edge on Linux, macOS, Windows)
 - Scans all 16 channels (RF4CE's 15, 20, 25 first) and stops on the first
   RF4CE frame, or listens on a fixed channel
@@ -116,10 +117,12 @@ The build must stay free of warnings.
 4. If the frames are secured (🔒 in the list), re-pair the remote while the
    scanner is running; the key shows up under **Pairing & keys**.
 
-On desktop Linux the kernel's `cdc_acm` driver owns the port, so WebUSB
-cannot claim it there; use **Connect serial port**. On Android, Web Serial
-over USB needs Android 17 and a device that exposes wired serial ports;
-WebUSB works on current versions.
+**Connect USB** uses the scanner's own WebUSB interface (firmware 1.8.0 or
+later) and works on Android as well as on the desktop. Older firmware only
+has the serial port, which the kernel's `cdc_acm` driver owns on Linux and
+Android, so WebUSB cannot claim it; there use **Connect serial port**
+(desktop). On Android, Web Serial over USB needs Android 17 and a device
+that exposes wired serial ports.
 
 The firmware also speaks a plain text protocol (`docs/protocol.md`), so a
 terminal (`picocom /dev/ttyACM0`) works too, and its frame lines match the

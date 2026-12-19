@@ -1,11 +1,36 @@
-// WebUSB access: descriptor reading (identification) and a CDC ACM byte
-// stream for devices whose serial interface is not bound to an OS driver
-// (Windows without driver, Linux after unbinding cdc_acm, ChromeOS).
+// WebUSB access: descriptor reading (identification) and byte streams over
+// either the scanner's vendor-specific interface (no OS driver binds to it,
+// so it works on Android and desktop Linux) or a CDC ACM interface (only
+// where the OS serial driver does not own it: Windows without driver,
+// Linux after unbinding cdc_acm, ChromeOS).
 
 import { ByteStream } from './stream.js';
 
 const CDC_SET_LINE_CODING = 0x20;
 const CDC_SET_CONTROL_LINE_STATE = 0x22;
+const VENDOR_CLASS = 0xff;
+// Scanner firmware: vendor request that opens (1) / closes (0) the link.
+const VENDOR_LINK_REQ_OPEN = 0x01;
+
+function bulkEndpoints(alt) {
+	return {
+		epIn: alt.endpoints.find((ep) => ep.type === 'bulk' && ep.direction === 'in') ?? null,
+		epOut: alt.endpoints.find((ep) => ep.type === 'bulk' && ep.direction === 'out') ?? null,
+	};
+}
+
+// The scanner's vendor interface: class 0xff with a bulk endpoint pair.
+function findVendorInterface(device) {
+	const config = device.configuration ?? device.configurations?.[0];
+	for (const iface of config?.interfaces ?? []) {
+		const alt = iface.alternates[0];
+		const { epIn, epOut } = bulkEndpoints(alt);
+		if (alt.interfaceClass === VENDOR_CLASS && epIn && epOut) {
+			return { number: iface.interfaceNumber, epIn, epOut };
+		}
+	}
+	return null;
+}
 
 export class WebUsbDevice {
 	static isSupported() {
@@ -35,8 +60,100 @@ export class WebUsbDevice {
 		return (this.device.configurations ?? []).some((c) => c.interfaces.some((i) => i.alternates.some((a) => a.interfaceClass === 0x0A)));
 	}
 
+	hasVendorLink() {
+		return findVendorInterface(this.device) !== null;
+	}
+
+	// Prefer the vendor link; fall back to CDC for older firmware.
 	stream() {
-		return new WebUsbCdcStream(this.device);
+		return this.hasVendorLink() ? new WebUsbVendorStream(this.device) : new WebUsbCdcStream(this.device);
+	}
+}
+
+// Line protocol over the scanner's vendor-specific interface.
+export class WebUsbVendorStream extends ByteStream {
+	#open = false;
+	#loop = null;
+
+	constructor(device) {
+		super();
+		this.device = device;
+		this.link = null;
+	}
+
+	get name() {
+		return 'WebUSB';
+	}
+
+	get isOpen() {
+		return this.#open;
+	}
+
+	async #setOpen(open) {
+		await this.device.controlTransferOut({
+			requestType: 'vendor', recipient: 'interface', request: VENDOR_LINK_REQ_OPEN,
+			value: open ? 1 : 0, index: this.link.number,
+		});
+	}
+
+	async open() {
+		const d = this.device;
+		if (!d.opened) {
+			await d.open();
+		}
+		if (!d.configuration) {
+			await d.selectConfiguration(1);
+		}
+		this.link = findVendorInterface(d);
+		if (!this.link) {
+			throw new Error('No vendor interface with bulk endpoints found');
+		}
+		await d.claimInterface(this.link.number);
+		await this.#setOpen(true);
+		this.#open = true;
+		this.discardInput();
+		this.#loop = this.#readLoop();
+	}
+
+	async #readLoop() {
+		while (this.#open) {
+			try {
+				const result = await this.device.transferIn(this.link.epIn.endpointNumber, this.link.epIn.packetSize);
+				if (result.data?.byteLength) {
+					this._receive(new Uint8Array(result.data.buffer, result.data.byteOffset, result.data.byteLength));
+				}
+			} catch (error) {
+				if (this.#open) {
+					this.dispatchEvent(new CustomEvent('error', { detail: error }));
+				}
+				break;
+			}
+		}
+	}
+
+	async write(bytes) {
+		const result = await this.device.transferOut(this.link.epOut.endpointNumber, bytes);
+		if (result.status !== 'ok') {
+			throw new Error(`USB transfer failed: ${result.status}`);
+		}
+	}
+
+	async close() {
+		if (!this.#open) {
+			return;
+		}
+		this.#open = false;
+		try {
+			await this.#setOpen(false);
+		} catch {
+			// The device may already be gone.
+		}
+		try {
+			await this.device.close();
+		} catch {
+			// Already gone.
+		}
+		await this.#loop;
 	}
 }
 
@@ -97,7 +214,7 @@ export class WebUsbCdcStream extends ByteStream {
 		try {
 			await d.claimInterface(this.data);
 		} catch (error) {
-			throw new Error(`Cannot claim the CDC data interface (${error.message}). The operating system's serial driver probably owns it; use "Select serial port" instead.`);
+			throw new Error(`Cannot claim the CDC data interface (${error.message}). The operating system's serial driver owns it: update the scanner firmware (1.8.0 or later has a WebUSB interface), or use "Connect serial port".`);
 		}
 		if (this.comm !== null) {
 			try {

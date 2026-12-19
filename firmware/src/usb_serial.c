@@ -1,6 +1,8 @@
 /*
- * USB CDC ACM serial port: interrupt driven, with ring buffers in both
- * directions. Input is split into lines for the command parser.
+ * Host link: the USB CDC ACM serial port (interrupt driven, with ring
+ * buffers in both directions) and the WebUSB vendor interface
+ * (vendor_link.c). Input from either is split into lines for the command
+ * parser; output goes to every open link.
  */
 
 #include <errno.h>
@@ -14,6 +16,7 @@
 #include <zephyr/usb/usb_device.h>
 
 #include "usb_serial.h"
+#include "vendor_link.h"
 
 #define TX_BUF_SIZE	8192
 #define RX_BUF_SIZE	256
@@ -69,11 +72,17 @@ static void dte_rate_cb(const struct device *dev, uint32_t rate)
 		atomic_set(&touched, 1);
 }
 
-bool usb_serial_open(void)
+static bool cdc_open(void)
 {
 	uint32_t dtr = 0;
 
 	return uart_line_ctrl_get(cdc, UART_LINE_CTRL_DTR, &dtr) == 0 && dtr;
+}
+
+/* Open on either link: the CDC port (DTR) or the WebUSB vendor interface. */
+bool usb_serial_open(void)
+{
+	return cdc_open() || vendor_link_open();
 }
 
 size_t usb_serial_space(void)
@@ -81,7 +90,7 @@ size_t usb_serial_space(void)
 	return ring_buf_space_get(&tx_buf);
 }
 
-bool usb_serial_write(const char *text, size_t len)
+static bool cdc_write(const char *text, size_t len)
 {
 	k_spinlock_key_t key = k_spin_lock(&tx_lock);
 	bool fits = ring_buf_space_get(&tx_buf) >= len;
@@ -92,6 +101,22 @@ bool usb_serial_write(const char *text, size_t len)
 	if (fits)
 		uart_irq_tx_enable(cdc);
 	return fits;
+}
+
+/*
+ * Output goes to every open link. With none open it is still queued on the
+ * CDC port, as before the vendor link existed.
+ */
+bool usb_serial_write(const char *text, size_t len)
+{
+	bool vendor = vendor_link_open();
+	bool ok = true;
+
+	if (cdc_open() || !vendor)
+		ok = cdc_write(text, len);
+	if (vendor)
+		ok = vendor_link_write(text, len) && ok;
+	return ok;
 }
 
 void usb_serial_printf(const char *fmt, ...)
@@ -111,7 +136,7 @@ void usb_serial_printf(const char *fmt, ...)
 	usb_serial_write(line, (size_t)n);
 }
 
-int usb_serial_read_line(char *buf, size_t size)
+static int cdc_read_line(char *buf, size_t size)
 {
 	uint8_t peek[RX_BUF_SIZE];
 	uint32_t avail;
@@ -138,6 +163,13 @@ int usb_serial_read_line(char *buf, size_t size)
 	memcpy(buf, peek, i);
 	buf[i] = '\0';
 	return (int)i;
+}
+
+int usb_serial_read_line(char *buf, size_t size)
+{
+	int n = cdc_read_line(buf, size);
+
+	return n >= 0 ? n : vendor_link_read_line(buf, size);
 }
 
 bool usb_serial_touch_1200(void)

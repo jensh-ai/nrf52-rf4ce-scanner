@@ -65,6 +65,13 @@ codes), volume as a UEI vendor notice. Details in
 - `npm test` no longer uses OpenSSL's CCM mode (it failed with
   `ERR_OSSL_TAG_NOT_SET` on newer OpenSSL); the tests use a reference CCM
   checked against the RFC 3610 test vector.
+- Android: **Connect USB** failed with "Unable to claim interface": the
+  Android kernel's cdc_acm driver owns the CDC port and WebUSB cannot take
+  an interface from a kernel driver. Firmware 1.8.0 adds a vendor-specific
+  interface (`firmware/src/vendor_link.c`) carrying the same line
+  protocol; the app prefers it over CDC. Tested in the build and against a
+  fake USB device (`test/webusb.test.js`); on a real phone **unverified**.
+  The desktop (serial port) worked with 1.7.0.
 - GitHub Actions (`.github/workflows/build.yml`) builds the firmware with
   `scripts/build.sh`, runs `npm test` and publishes the app plus the
   firmware on GitHub Pages: `firmware/nrf52-rf4ce-scanner-nice_nano.uf2`
