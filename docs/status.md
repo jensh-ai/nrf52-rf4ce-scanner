@@ -44,8 +44,9 @@ codes), volume as a UEI vendor notice. Details in
   back without a command and key presses arrived as `# target data`.
 - Firmware 1.6.0 adds a USB HID keyboard and consumer control next to the
   serial port and forwards the remote's keys (`firmware/src/keys.c`,
-  `hid.c`, command `hid on|off`). Host-tested only, **unverified** on
-  hardware.
+  `hid.c`, command `hid on|off`). Verified 2026-12-19: the remote types
+  on the host via USB HID, the serial port keeps working. Not checked one
+  by one: every ZRC mapping (transport keys, Root menu) and stuck keys.
 - Key seeds, ping verification and decryption are only tested on the host
   (`test/firmware.test.js`).
 - Without a power cycle after flashing the radio may hang (`received=0`,
@@ -61,10 +62,8 @@ codes), volume as a UEI vendor notice. Details in
 
 ## Next step
 
-- Test 1.6.0: after flashing the board enumerates as CDC + HID; the
-  restored pairing should type on the host (e.g. `evtest` or a text field)
-  and print `# hid report=... err=0`. Check the ZRC mapping (arrows, OK,
-  digits, colours) and whether stuck keys occur.
+- Optional: check the remaining ZRC keys against the mapping in
+  `firmware/src/keys.c` and adjust; persist `hid off` if needed.
 - BLE HID instead of USB would need the nRF Connect SDK (MPSL) for
   concurrent 802.15.4 and BLE.
 - Decode the UEI vendor frames further; optional: why secured pairing stops
