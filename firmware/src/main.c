@@ -19,7 +19,7 @@
 #include "target.h"
 #include "usb_serial.h"
 
-#define VERSION		"1.3.2"
+#define VERSION		"1.3.3"
 #define DEFAULT_DWELL_MS	300
 #define DEFAULT_TARGET_CHANNEL	15
 #define DEFAULT_PAIR_SECONDS	60
@@ -279,6 +279,24 @@ static void handle_addr(char *arg, char *rest)
 	target_report();
 }
 
+/* target seeds long|long-own|short: key seed addressing */
+static void handle_seeds(const char *arg)
+{
+	struct target_timing tm;
+
+	target_get_timing(&tm);
+	for (uint8_t i = 0; arg && i < TARGET_SEEDS_NUM; i++) {
+		if (!strcmp(arg, target_seed_names[i])) {
+			tm.seed_addr = i;
+			target_set_timing(&tm);
+			reply("# ok target seeds %s", arg);
+			target_report();
+			return;
+		}
+	}
+	reply("# error target seeds long | long-own | short");
+}
+
 static void handle_target(const char *sub, char *rest)
 {
 	char *arg = next_word(&rest);
@@ -341,6 +359,8 @@ static void handle_target(const char *sub, char *rest)
 		handle_timing(arg, rest);
 	} else if (!strcmp(sub, "addr")) {
 		handle_addr(arg, rest);
+	} else if (!strcmp(sub, "seeds")) {
+		handle_seeds(arg);
 	} else if (handle_override(sub, arg, rest)) {
 		return;
 	} else {
@@ -402,7 +422,7 @@ static void handle_command(char *line)
 			"target on [channel] | off | pair [seconds] | sweep [start] | sweep off | forget | status | "
 			"vendor <id> [string] | user <text> | userhex <hex> | caps <hex> | devtype <hex> | "
 			"profiles <hex> (each also: auto) | timing <rsp> <first> <gap> [tries] [retry] | "
-			"addr <own> [alloc|auto]");
+			"addr <own> [alloc|auto] | seeds long|long-own|short");
 	} else {
 		reply("# error unknown command %s", cmd);
 	}

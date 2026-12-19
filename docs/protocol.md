@@ -48,7 +48,7 @@ Lines starting with `# `:
 | `# target data short=0x<addr> type=<nwk type> profile=0x<id> counter=<n> payload=<hex>` | Decrypted payload of a secured frame from a paired controller. Repetitions (same or older frame counter) are dropped |
 | `# target mic error short=0x<addr> counter=<n>` | A secured frame did not authenticate with the pairing key |
 | `# target response vendor=<auto or 0x<id>:<string>> caps=<auto or 0x..> devtype=<auto or 0x..> profiles=<auto or hex> user=<- or hex>` | With `target status` and after each override command: what discovery and pair responses announce |
-| `# target timing rsp=<ms> first=<ms> gap=<ms> tries=<n> retry=<ms> alloc=<auto or 0x<addr>>` | With `target status` and after `target timing` / `target addr`: pairing pauses and tries, network address given to the controller |
+| `# target timing rsp=<ms> first=<ms> gap=<ms> tries=<n> retry=<ms> alloc=<auto or 0x<addr>> seeds=<long, long-own or short>` | With `target status` and after `target timing` / `target addr` / `target seeds`: pairing pauses and tries, network address given to the controller, key seed addressing |
 | `# target round end requests=<n>` | The controller sent no discovery request for 3 s after `n` of them: one discovery round (one press of its pairing key) is over |
 | `# target sweep step=<i> of=<n> name=<variant>` | Sweep: variant `i` (0-based) of `n` is active, pairing is open; also listed by `target status` |
 | `# target sweep hit step=<i> name=<variant>` | Sweep: a pair request arrived while variant `i` was active; the sweep stops and pairing continues |
@@ -85,6 +85,7 @@ them; on air they are little endian.
 | `target devtype <hex> \| auto` | Announced device type; `auto` = the requested one, set-top box (0x09) for "all" |
 | `target timing <rsp_ms> <first_ms> <gap_ms> [tries] [retry_ms]` | Pairing timing: pause before the pair response, between pair response and first key seed, between key seeds (each 0–5000 ms); tries per frame (1–255, default 16) and pause between tries (default 10 ms). Defaults `0 0 0 16 10` |
 | `target addr <own hex> [<allocated hex> \| auto]` | Own network (short) address (default 0x0000) and the address the pair response allocates to the controller (`auto`: 0x0001 + table slot) |
+| `target seeds long \| long-own \| short` | How key seeds are addressed: the controller's long address on its PAN from the pair request (default, 0xffff for the Horizon remote), its long address on the own PAN, or the allocated short address on the own PAN |
 | `target profiles <hex bytes> \| auto` | Announced profile IDs, e.g. `0201` for ZID + ZRC 1.0; `auto` mirrors the controller's |
 
 The radio always runs in promiscuous mode, so all frames are reported in

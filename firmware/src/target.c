@@ -412,10 +412,19 @@ static void fold_key(const uint8_t seeds[KEY_SEED_LEN], uint8_t key[KEY_LEN])
 		key[i % KEY_LEN] ^= seeds[i];
 }
 
+const char *const target_seed_names[TARGET_SEEDS_NUM] = { "long", "long-own", "short" };
+
+static struct mac_addr seed_dst(const struct pair *p)
+{
+	if (t.tm.seed_addr == TARGET_SEEDS_SHORT)
+		return short_dst(p);
+	return long_dst(p->ieee, t.tm.seed_addr == TARGET_SEEDS_LONG_OWN ? t.pan : p->pan);
+}
+
 /* Send count key seeds; a seed is accepted once acknowledged. */
 static int send_key_seeds(struct pair *p, uint8_t count)
 {
-	struct mac_addr dst = long_dst(p->ieee, p->pan);
+	struct mac_addr dst = seed_dst(p);
 	uint8_t acc[KEY_SEED_LEN] = { 0 };
 	uint8_t body[2 + KEY_SEED_LEN];
 	int err = -EIO;
@@ -764,8 +773,9 @@ void target_report(void)
 		vendor, caps, dev, prof, o->has_user ? user : "-");
 	if (t.tm.alloc_addr)
 		snprintk(alloc, sizeof(alloc), "0x%04x", t.tm.alloc_addr);
-	usb_serial_printf("# target timing rsp=%u first=%u gap=%u tries=%u retry=%u alloc=%s",
-		t.tm.rsp_ms, t.tm.first_ms, t.tm.gap_ms, t.tm.tries, t.tm.retry_ms, alloc);
+	usb_serial_printf("# target timing rsp=%u first=%u gap=%u tries=%u retry=%u alloc=%s seeds=%s",
+		t.tm.rsp_ms, t.tm.first_ms, t.tm.gap_ms, t.tm.tries, t.tm.retry_ms, alloc,
+		target_seed_names[t.tm.seed_addr % TARGET_SEEDS_NUM]);
 	if (t.sweep)
 		usb_serial_printf("# target sweep step=%u of=%u name=%s", t.sweep_step,
 			(unsigned int)NUM_VARIANTS, variants[t.sweep_step].name);

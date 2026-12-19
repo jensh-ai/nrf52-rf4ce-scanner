@@ -44,7 +44,16 @@ struct target_timing {
 	uint8_t tries;		/* per pair response and key seed */
 	uint16_t retry_ms;	/* between tries */
 	uint16_t alloc_addr;	/* network address given to the controller */
+	uint8_t seed_addr;	/* TARGET_SEEDS_*: how key seeds are addressed */
 };
+
+/* Key seed addressing: destination mode and destination PAN. */
+#define TARGET_SEEDS_LONG	0	/* long, controller's PAN (from the pair request) */
+#define TARGET_SEEDS_LONG_OWN	1	/* long, own PAN */
+#define TARGET_SEEDS_SHORT	2	/* allocated short address, own PAN */
+#define TARGET_SEEDS_NUM	3
+
+extern const char *const target_seed_names[TARGET_SEEDS_NUM];
 
 void target_init(void);
 int target_on(uint8_t channel);

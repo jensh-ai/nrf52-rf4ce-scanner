@@ -219,3 +219,23 @@ vendor broadcast (`01 e0 0f 1b 00 00`) and does not repeat the pair request.
 Firmware 1.3.1 therefore retries pair response and each key seed up to 16
 times with 10 ms pauses, a seed with the same content on every try
 (**unverified** whether this is enough).
+
+### Pairing attempts with firmware 1.3.1 and 1.3.2
+
+All with step 6 `user-model`; the pair request comes right after the first
+discovery response every time.
+
+| Firmware, timing | Pair response | Seed 0 | Seed 1 |
+|---|---|---|---|
+| 1.3.1, no pauses, 16 tries 10 ms apart | ACK after 4 ms | ACK after 8 ms | no ACK, 16 tries over 250 ms |
+| 1.3.2, `timing 0 100 0` | ACK | ACK after 108 ms | no ACK |
+| 1.3.2, `timing 0 400 0` | ACK | ACK after 408 ms | no ACK |
+
+The remote ends the round 2.33 s after its pair request in every case,
+however late the seeds come. Its receiver is still on 400 ms after the pair
+response, so the response is not rejected with the receiver switched off;
+something changes with the first key seed. Seeds so far go to the
+controller's long address on PAN 0xffff (its PAN from the pair request).
+**Unverified** guess: after the pair response the remote takes over the
+target's PAN and the allocated short address and filters on them. Firmware
+1.3.3 makes the seed addressing selectable (`target seeds`).
